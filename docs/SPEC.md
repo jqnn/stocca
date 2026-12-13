@@ -114,7 +114,7 @@ Umbuchungen gibt es nur auf der Artikelseite, nicht in der Scan-Ansicht.
 
 - **Nachbestellliste** pro Lager: Artikel unter Mindestbestand.
 - **Bestellstatus**: Ein Artikel lässt sich pro Lager als „bestellt“ markieren, mit Menge, Datum und Benutzer. Er gilt dann nicht mehr als dringend. Der Wareneingang schließt den Status ab.
-- **E-Mail**: eine **tägliche Zusammenfassung** zu einer einstellbaren Uhrzeit (Standard 07:00) an die **Verwalter des Lagers**, die eine E-Mail-Adresse haben. Enthalten sind nur Artikel unter Mindestbestand, die **nicht** als bestellt markiert sind. An leeren Tagen geht keine Mail raus.
+- **E-Mail**: eine **tägliche Zusammenfassung** zu einer einstellbaren Uhrzeit (Standard 07:00) an die **Verwalter des Lagers**, die eine E-Mail-Adresse haben. Gemeint sind die ausdrücklich eingetragenen Verwalter; Administratoren, die nur implizit Verwalter sind, bekommen die Mail nicht. Enthalten sind nur Artikel unter Mindestbestand, die **nicht** als bestellt markiert sind. An leeren Tagen geht keine Mail raus.
 - Jeder Benutzer kann die Mail in seinen eigenen Einstellungen abbestellen.
 - **SMTP** wird im Admin-Bereich eingerichtet (Host, Port, TLS, Benutzer, Passwort, Absender), mit Button für eine Testmail. Das Passwort wird gespeichert wie das LDAP-Bind-Passwort.
 - Versand über den periodischen Hintergrundjob (wie `maintenance.ts` bzw. Verzeichnis-Sync in tasca).
