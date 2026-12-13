@@ -89,7 +89,10 @@ export function JournalList({
                 {t("inventory.journal.stockAfter")}
               </TableHead>
               <TableHead>{t("common.user")}</TableHead>
-              <TableHead>{t("inventory.journal.comment")}</TableHead>
+              {/* takes the space left over and truncates, so the actions stay visible */}
+              <TableHead className="w-full">
+                {t("inventory.journal.comment")}
+              </TableHead>
               <TableHead>
                 <span className="sr-only">{t("common.table.actions")}</span>
               </TableHead>
@@ -143,7 +146,7 @@ export function JournalList({
                     t("common.unknown")}
                 </TableCell>
                 <TableCell
-                  className="text-muted-foreground max-w-56 truncate"
+                  className="text-muted-foreground w-full max-w-0 truncate"
                   title={entry.comment ?? undefined}
                 >
                   {entry.comment}
