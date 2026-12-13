@@ -1,0 +1,641 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import {
+  IconAlertTriangle,
+  IconArrowBackUp,
+  IconBarcode,
+  IconCamera,
+  IconCameraOff,
+  IconCheck,
+  IconMinus,
+  IconPackageExport,
+  IconPackageImport,
+  IconPlus,
+  IconX,
+} from "@tabler/icons-react";
+import { Role, WarehouseRole } from "@prisma/client";
+import { api, type RouterOutputs } from "~/trpc/react";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { SegmentedControl } from "~/components/ui/segmented-control";
+import { EmptyState } from "~/components/ui/empty-state";
+import { Skeleton } from "~/components/ui/skeleton";
+import { WarehouseSelect } from "~/components/inventory/warehouse-select";
+import { useActiveWarehouse } from "~/components/inventory/use-active-warehouse";
+import { Quantity } from "~/components/inventory/format";
+import { showInventoryError } from "~/components/inventory/errors";
+import { hasWarehouseRole } from "~/lib/warehouse-roles";
+import { QUANTITY_MAX } from "~/lib/validators/limits";
+import { cn } from "~/lib/utils";
+import { CameraScanner } from "~/app/dashboard/scan/camera-scanner";
+
+type Mode = "WITHDRAWAL" | "RECEIPT";
+type Article = NonNullable<RouterOutputs["article"]["byCode"]>;
+
+type Pending = {
+  article: Article;
+  quantity: number;
+  comment: string;
+};
+
+type Done = {
+  id: number;
+  type: Mode;
+  name: string;
+  unit: Article["unit"];
+  quantity: number;
+  stockAfter: number;
+  canUndo: boolean;
+  undone: boolean;
+};
+
+type Problem =
+  | { kind: "unknown"; code: string }
+  | { kind: "inactive"; code: string; name: string };
+
+export function ScanView() {
+  const t = useTranslations();
+  const utils = api.useUtils();
+  const { warehouses, active, setActive, loading } = useActiveWarehouse();
+  const { data: globalRole } = api.user.getRole.useQuery();
+
+  const [mode, setMode] = React.useState<Mode>("WITHDRAWAL");
+  const [input, setInput] = React.useState("");
+  const [pending, setPendingState] = React.useState<Pending | null>(null);
+  const [problem, setProblem] = React.useState<Problem | null>(null);
+  const [done, setDone] = React.useState<Done[]>([]);
+  const [camera, setCamera] = React.useState(false);
+
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const pendingRef = React.useRef<Pending | null>(null);
+  const queue = React.useRef<Promise<void>>(Promise.resolve());
+
+  const setPending = React.useCallback((next: Pending | null) => {
+    pendingRef.current = next;
+    setPendingState(next);
+  }, []);
+
+  const warehouseId = active?.id ?? null;
+  const canBook =
+    active !== null && hasWarehouseRole(active.role, WarehouseRole.STAFF);
+  const canCreate = globalRole !== undefined && globalRole !== Role.USER;
+
+  const bookMutation = api.booking.book.useMutation();
+  const reverseMutation = api.booking.reverse.useMutation();
+
+  const focusInput = React.useCallback(() => {
+    // not while the user edits quantity or comment
+    const focused = document.activeElement;
+    if (
+      focused instanceof HTMLElement &&
+      focused !== document.body &&
+      focused.closest("[data-scan-card]")
+    ) {
+      return;
+    }
+    inputRef.current?.focus();
+  }, []);
+
+  const undo = React.useCallback(
+    async (id: number) => {
+      try {
+        await reverseMutation.mutateAsync({ id });
+        setDone((list) =>
+          list.map((entry) =>
+            entry.id === id ? { ...entry, undone: true } : entry,
+          ),
+        );
+        toast(t("inventory.scan.undone"));
+        void utils.booking.invalidate();
+      } catch (error) {
+        showInventoryError(t, error);
+      }
+    },
+    [reverseMutation, t, utils],
+  );
+
+  /** Books the pending article; false if that failed. */
+  const commit = React.useCallback(
+    async (entry: Pending) => {
+      if (!warehouseId || !canBook) return false;
+      try {
+        const result = await bookMutation.mutateAsync({
+          type: mode,
+          articleId: entry.article.id,
+          warehouseId,
+          quantity: entry.quantity,
+          comment: entry.comment || null,
+        });
+        setPending(null);
+        const record: Done = {
+          id: result.id,
+          type: mode,
+          name: entry.article.name,
+          unit: entry.article.unit,
+          quantity: result.quantity,
+          stockAfter: result.stockAfter,
+          canUndo: result.canUndo,
+          undone: false,
+        };
+        setDone((list) => [record, ...list].slice(0, 8));
+
+        const unit = t(`common.units.${entry.article.unit}`);
+        const title = t(
+          mode === "WITHDRAWAL"
+            ? "inventory.scan.withdrawn"
+            : "inventory.scan.received",
+          { quantity: entry.quantity, unit, name: entry.article.name },
+        );
+        const description = t("inventory.scan.stockNow", {
+          quantity: result.stockAfter,
+          unit,
+        });
+        const action = result.canUndo
+          ? {
+              label: t("inventory.scan.undo"),
+              onClick: () => void undo(result.id),
+            }
+          : undefined;
+        if (result.negative) {
+          toast.error(title, {
+            description: `${description} · ${t("inventory.scan.negative")}`,
+            action,
+            duration: 8000,
+          });
+        } else if (result.belowMinimum) {
+          toast.warning(title, {
+            description: `${description} · ${t("inventory.scan.belowMinimum", {
+              minimum: result.minQuantity,
+            })}`,
+            action,
+            duration: 8000,
+          });
+        } else {
+          toast.success(title, { description, action, duration: 6000 });
+        }
+        void utils.booking.summary.invalidate();
+        void utils.booking.journal.invalidate();
+        return true;
+      } catch (error) {
+        showInventoryError(t, error);
+        return false;
+      }
+    },
+    [warehouseId, canBook, bookMutation, mode, setPending, t, undo, utils],
+  );
+
+  const process = React.useCallback(
+    async (raw: string) => {
+      const code = raw.trim();
+      const current = pendingRef.current;
+
+      // Enter without a code books the pending article
+      if (!code) {
+        if (current) await commit(current);
+        return;
+      }
+
+      // the same label again: one more
+      if (
+        current &&
+        current.article.code.toLowerCase() === code.toLowerCase()
+      ) {
+        setPending({
+          ...current,
+          quantity: Math.min(current.quantity + 1, QUANTITY_MAX),
+        });
+        return;
+      }
+
+      // another article: book the previous one first
+      if (current && !(await commit(current))) return;
+
+      setProblem(null);
+      let article: Article | null;
+      try {
+        article = await utils.article.byCode.fetch(
+          { code, warehouseId },
+          { staleTime: 0 },
+        );
+      } catch (error) {
+        showInventoryError(t, error);
+        return;
+      }
+      if (!article) {
+        setProblem({ kind: "unknown", code });
+        return;
+      }
+      if (!article.active) {
+        setProblem({ kind: "inactive", code, name: article.name });
+        return;
+      }
+      setPending({ article, quantity: 1, comment: "" });
+    },
+    [commit, setPending, t, utils, warehouseId],
+  );
+
+  const handleCode = React.useCallback(
+    (code: string) => {
+      // scans are handled strictly one after another
+      queue.current = queue.current
+        .then(() => process(code))
+        .catch(() => undefined);
+    },
+    [process],
+  );
+
+  // a pending article belongs to the warehouse it was scanned in
+  React.useEffect(() => {
+    setPending(null);
+    setProblem(null);
+  }, [warehouseId, setPending]);
+
+  React.useEffect(() => {
+    focusInput();
+  }, [focusInput, pending, mode, warehouseId]);
+
+  if (loading) {
+    return <Skeleton className="h-80 w-full rounded-xl" />;
+  }
+  if (warehouses.length === 0) {
+    return (
+      <EmptyState
+        icon={<IconBarcode />}
+        title={t("inventory.noWarehouses")}
+        description={t("inventory.noWarehousesHint")}
+        action={
+          <Button asChild>
+            <Link href="/dashboard/warehouses">
+              {t("common.sidebar.warehouses")}
+            </Link>
+          </Button>
+        }
+      />
+    );
+  }
+
+  const withdrawal = mode === "WITHDRAWAL";
+
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <WarehouseSelect
+          warehouses={warehouses}
+          value={warehouseId}
+          onChange={(id) => id && setActive(id)}
+        />
+        <SegmentedControl
+          label={t("inventory.scan.mode")}
+          value={mode}
+          onValueChange={setMode}
+          className="h-10 self-stretch sm:ml-auto sm:self-auto [&>button]:h-9 [&>button]:flex-1"
+          options={[
+            {
+              value: "WITHDRAWAL",
+              label: t("common.bookingTypes.WITHDRAWAL"),
+              icon: <IconPackageExport className="text-red-600" />,
+            },
+            {
+              value: "RECEIPT",
+              label: t("common.bookingTypes.RECEIPT"),
+              icon: <IconPackageImport className="text-emerald-600" />,
+            },
+          ]}
+        />
+      </div>
+
+      {!canBook && (
+        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
+          {t("inventory.readOnly")}
+        </p>
+      )}
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleCode(input);
+          setInput("");
+        }}
+        className={cn(
+          "flex gap-2 rounded-xl border-2 p-2 transition-colors",
+          withdrawal
+            ? "border-red-500/60 bg-red-500/5"
+            : "border-emerald-500/60 bg-emerald-500/5",
+        )}
+      >
+        <div className="relative flex-1">
+          <IconBarcode
+            aria-hidden="true"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2"
+          />
+          <Input
+            ref={inputRef}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder={t("inventory.scan.placeholder")}
+            aria-label={t("inventory.scan.placeholder")}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            enterKeyHint="go"
+            className="bg-background h-12 pl-10 font-mono text-base"
+          />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-12"
+          aria-pressed={camera}
+          aria-label={
+            camera
+              ? t("inventory.scan.cameraOff")
+              : t("inventory.scan.cameraOn")
+          }
+          title={
+            camera
+              ? t("inventory.scan.cameraOff")
+              : t("inventory.scan.cameraOn")
+          }
+          onClick={() => setCamera((value) => !value)}
+        >
+          {camera ? <IconCameraOff /> : <IconCamera />}
+        </Button>
+      </form>
+
+      {camera && <CameraScanner onCode={handleCode} />}
+
+      {problem && (
+        <div
+          role="alert"
+          className="border-destructive/40 bg-destructive/5 flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center"
+        >
+          <IconAlertTriangle
+            className="text-destructive size-6 shrink-0"
+            aria-hidden="true"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">
+              {problem.kind === "unknown"
+                ? t("inventory.scan.unknown")
+                : t("inventory.scan.inactive", { name: problem.name })}
+            </p>
+            <p className="text-muted-foreground font-mono text-sm break-all">
+              {problem.code}
+            </p>
+          </div>
+          {problem.kind === "unknown" && canCreate && (
+            <Button asChild variant="outline">
+              <Link
+                href={`/dashboard/articles?new=1&code=${encodeURIComponent(problem.code)}`}
+              >
+                <IconPlus aria-hidden="true" />
+                {t("inventory.scan.createWithCode")}
+              </Link>
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("common.close")}
+            onClick={() => setProblem(null)}
+          >
+            <IconX />
+          </Button>
+        </div>
+      )}
+
+      {pending ? (
+        <PendingCard
+          pending={pending}
+          mode={mode}
+          canBook={canBook}
+          busy={bookMutation.isPending}
+          onChange={setPending}
+          onBook={() => handleCode("")}
+          onDiscard={() => setPending(null)}
+        />
+      ) : (
+        !problem && (
+          <div className="text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center text-sm">
+            <IconBarcode className="size-8" aria-hidden="true" />
+            <p>{t("inventory.scan.hint")}</p>
+          </div>
+        )
+      )}
+
+      {done.length > 0 && (
+        <section aria-labelledby="scan-recent" className="flex flex-col gap-2">
+          <h2
+            id="scan-recent"
+            className="text-muted-foreground text-xs font-medium tracking-wide uppercase"
+          >
+            {t("inventory.scan.recent")}
+          </h2>
+          <ul className="divide-y rounded-lg border">
+            {done.map((entry) => (
+              <li
+                key={entry.id}
+                className={cn(
+                  "flex items-center gap-3 px-3 py-2 text-sm",
+                  entry.undone && "text-muted-foreground line-through",
+                )}
+              >
+                <Quantity value={entry.quantity} unit={entry.unit} signed />
+                <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {t("inventory.scan.stockShort", {
+                    quantity: entry.stockAfter,
+                  })}
+                </span>
+                {entry.canUndo && !entry.undone && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void undo(entry.id)}
+                  >
+                    <IconArrowBackUp aria-hidden="true" />
+                    {t("inventory.scan.undo")}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function PendingCard({
+  pending,
+  mode,
+  canBook,
+  busy,
+  onChange,
+  onBook,
+  onDiscard,
+}: {
+  pending: Pending;
+  mode: Mode;
+  canBook: boolean;
+  busy: boolean;
+  onChange: (next: Pending) => void;
+  onBook: () => void;
+  onDiscard: () => void;
+}) {
+  const t = useTranslations();
+  const { article } = pending;
+  const stock = article.stock;
+  const withdrawal = mode === "WITHDRAWAL";
+  const setQuantity = (quantity: number) =>
+    onChange({
+      ...pending,
+      quantity: Math.max(1, Math.min(QUANTITY_MAX, quantity || 1)),
+    });
+
+  return (
+    <div
+      data-scan-card
+      className={cn(
+        "bg-card flex flex-col gap-4 rounded-xl border-2 p-4 shadow-sm",
+        withdrawal ? "border-red-500/50" : "border-emerald-500/50",
+      )}
+      onKeyDown={(event) => {
+        if (
+          event.key === "Enter" &&
+          !(event.target instanceof HTMLButtonElement)
+        ) {
+          event.preventDefault();
+          onBook();
+        }
+      }}
+    >
+      <div className="flex gap-4">
+        {article.image ? (
+          // eslint-disable-next-line @next/next/no-img-element -- data URL
+          <img
+            src={article.image}
+            alt=""
+            className="size-20 shrink-0 rounded-lg border object-cover"
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="bg-muted text-muted-foreground grid size-20 shrink-0 place-items-center rounded-lg"
+          >
+            <IconBarcode className="size-8" />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <Link
+            href={`/dashboard/articles/${article.id}`}
+            className="font-display text-lg leading-tight font-semibold hover:underline"
+          >
+            {article.name}
+          </Link>
+          <p className="text-muted-foreground font-mono text-xs">
+            {article.code} · {article.category.name}
+          </p>
+          <p className="mt-1 text-sm">
+            {t("inventory.scan.inStock")}{" "}
+            <Quantity
+              value={stock?.quantity ?? 0}
+              unit={article.unit}
+              minQuantity={stock?.minQuantity ?? 0}
+            />
+            {stock?.location && (
+              <span className="text-muted-foreground"> · {stock.location}</span>
+            )}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-12"
+          aria-label={t("inventory.scan.less")}
+          onClick={() => setQuantity(pending.quantity - 1)}
+          disabled={pending.quantity <= 1}
+        >
+          <IconMinus />
+        </Button>
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={QUANTITY_MAX}
+          value={pending.quantity}
+          onChange={(event) => setQuantity(event.target.valueAsNumber)}
+          aria-label={t("inventory.scan.quantity")}
+          className="h-12 w-24 text-center text-lg font-semibold tabular-nums"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-12"
+          aria-label={t("inventory.scan.more")}
+          onClick={() => setQuantity(pending.quantity + 1)}
+        >
+          <IconPlus />
+        </Button>
+        <span className="text-muted-foreground text-sm">
+          {t(`common.unitNames.${article.unit}`)}
+        </span>
+      </div>
+
+      <Input
+        value={pending.comment}
+        onChange={(event) =>
+          onChange({ ...pending, comment: event.target.value })
+        }
+        maxLength={1000}
+        placeholder={t("inventory.scan.comment")}
+        aria-label={t("inventory.scan.comment")}
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="lg"
+          disabled={!canBook || busy}
+          onClick={onBook}
+          className={cn(
+            "h-12 flex-1 text-base text-white",
+            withdrawal
+              ? "bg-red-600 hover:bg-red-700"
+              : "bg-emerald-600 hover:bg-emerald-700",
+          )}
+        >
+          <IconCheck aria-hidden="true" />
+          {t(
+            withdrawal
+              ? "inventory.scan.bookWithdrawal"
+              : "inventory.scan.bookReceipt",
+            { quantity: pending.quantity },
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          className="h-12"
+          onClick={onDiscard}
+        >
+          {t("inventory.scan.discard")}
+        </Button>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        {t("inventory.scan.autoBookHint")}
+      </p>
+    </div>
+  );
+}

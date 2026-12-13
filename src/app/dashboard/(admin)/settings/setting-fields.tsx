@@ -119,7 +119,7 @@ export function SelectSetting({
         <SettingRow label={label} description={description}>
           <Select
             name={field.name}
-            value={field.value as string}
+            value={field.value}
             onValueChange={field.onChange}
           >
             <FormControl>
@@ -153,6 +153,7 @@ export function NumberSetting({
   unit,
   min,
   max,
+  step = 1,
   dimmed,
   disabled,
 }: {
@@ -164,6 +165,8 @@ export function NumberSetting({
   unit: string;
   min: number;
   max: number;
+  /** e.g. 0.1 for millimetres. */
+  step?: number;
   dimmed?: boolean;
   disabled?: boolean;
 }) {
@@ -182,10 +185,10 @@ export function NumberSetting({
                   name={field.name}
                   onBlur={field.onBlur}
                   type="number"
-                  inputMode="numeric"
+                  inputMode={step < 1 ? "decimal" : "numeric"}
                   min={min}
                   max={max}
-                  step={1}
+                  step={step}
                   disabled={disabled}
                   className="w-28 tabular-nums"
                   value={
@@ -205,6 +208,57 @@ export function NumberSetting({
           </SettingRow>
         );
       }}
+    />
+  );
+}
+
+export function TextSetting({
+  control,
+  name,
+  label,
+  description,
+  type = "text",
+  maxLength,
+  placeholder,
+  transform,
+}: {
+  control: SettingsControl;
+  name: KeysOfType<string>;
+  label: string;
+  description?: React.ReactNode;
+  type?: "text" | "time";
+  maxLength?: number;
+  placeholder?: string;
+  /** Applied while typing, e.g. to upper-case a prefix. */
+  transform?: (value: string) => string;
+}) {
+  return (
+    <FormField
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <SettingRow label={label} description={description}>
+          <FormControl>
+            <Input
+              ref={field.ref}
+              name={field.name}
+              onBlur={field.onBlur}
+              type={type}
+              maxLength={maxLength}
+              placeholder={placeholder}
+              className="w-40 font-mono"
+              value={field.value}
+              onChange={(event) =>
+                field.onChange(
+                  transform
+                    ? transform(event.target.value)
+                    : event.target.value,
+                )
+              }
+            />
+          </FormControl>
+        </SettingRow>
+      )}
     />
   );
 }

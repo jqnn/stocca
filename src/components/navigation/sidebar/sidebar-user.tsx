@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  IconMail,
   IconDeviceDesktop,
   IconLogout,
   IconMoon,
@@ -13,6 +14,7 @@ import { useTheme } from "next-themes";
 
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -33,11 +35,21 @@ import {
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { UserAvatar } from "~/components/user-avatar";
+import { api } from "~/trpc/react";
 
 export function SidebarUser({ session }: { session: Session | null }) {
   const { isMobile } = useSidebar();
   const { theme, setTheme } = useTheme();
   const t = useTranslations();
+  const utils = api.useUtils();
+  const profile = api.profile.get.useQuery();
+  const setDigest = api.profile.setLowStockDigest.useMutation({
+    onMutate: ({ enabled }) =>
+      utils.profile.get.setData(undefined, (old) =>
+        old ? { ...old, lowStockDigest: enabled } : old,
+      ),
+    onError: () => void utils.profile.get.invalidate(),
+  });
   if (!session) return;
 
   const userName = session.user.userName;
@@ -99,6 +111,26 @@ export function SidebarUser({ session }: { session: Session | null }) {
                     {t("components.userMenu.system")}
                   </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
+                  {t("components.userMenu.notifications")}
+                </DropdownMenuLabel>
+                <DropdownMenuCheckboxItem
+                  checked={profile.data?.lowStockDigest ?? false}
+                  disabled={!profile.data}
+                  onCheckedChange={(enabled) =>
+                    setDigest.mutate({ enabled: enabled === true })
+                  }
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  <IconMail aria-hidden="true" />
+                  {t("components.userMenu.lowStockDigest")}
+                </DropdownMenuCheckboxItem>
+                {profile.data && !profile.data.email && (
+                  <p className="text-muted-foreground max-w-56 px-2 pb-1.5 text-xs">
+                    {t("components.userMenu.noEmail")}
+                  </p>
+                )}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuSeparator />

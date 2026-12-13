@@ -10,6 +10,7 @@ import {
   IconShieldX,
   IconUser,
   IconBuildingWarehouse,
+  IconPackage,
 } from "@tabler/icons-react";
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Input } from "~/components/ui/input";
@@ -26,6 +27,7 @@ import {
 import { messageKey, type Translator } from "~/lib/i18n";
 import { cn } from "~/lib/utils";
 import { Section } from "~/app/dashboard/(admin)/overview/section";
+import { useDebounced } from "~/hooks/use-debounced";
 
 type Entry = RouterOutputs["admin"]["auditLog"]["entries"][number];
 type CategoryFilter = AuditCategory | "all";
@@ -34,18 +36,9 @@ const CATEGORY_ICONS: Record<AuditCategory, typeof IconLogin> = {
   auth: IconLogin,
   users: IconUser,
   warehouses: IconBuildingWarehouse,
+  catalog: IconPackage,
   system: IconSettings,
 };
-
-/** Debounces a fast-changing value, e.g. a search input. */
-function useDebounced<T>(value: T, delay = 300) {
-  const [debounced, setDebounced] = React.useState(value);
-  React.useEffect(() => {
-    const timeout = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timeout);
-  }, [value, delay]);
-  return debounced;
-}
 
 export function AuditLog() {
   const t = useTranslations();
@@ -148,8 +141,11 @@ function describeChange(t: Translator, details: Entry["details"]) {
   if (typeof from !== "string" || typeof to !== "string") return null;
 
   const label = (role: string) => {
-    const key = messageKey(`common.roles.${role.toLowerCase()}`);
-    return t.has(key) ? t(key) : role;
+    const lower = role.toLowerCase();
+    const key = messageKey(`common.roles.${lower}`);
+    if (t.has(key)) return t(key);
+    const warehouseKey = messageKey(`common.warehouseRoles.${lower}`);
+    return t.has(warehouseKey) ? t(warehouseKey) : role;
   };
   return t("admin.audit.change", { from: label(from), to: label(to) });
 }

@@ -2,10 +2,17 @@
 
 import * as React from "react";
 import {
+  IconBarcode,
+  IconBuildingWarehouse,
+  IconCategory,
+  IconHistory,
   IconHome,
   IconLayoutDashboard,
   IconLock,
+  IconPackage,
   IconSettings,
+  IconShoppingCart,
+  IconStack2,
   IconUsers,
 } from "@tabler/icons-react";
 
@@ -32,6 +39,45 @@ const data = {
       title: "common.sidebar.home",
       url: "/dashboard/home",
       icon: IconHome,
+    },
+    {
+      title: "common.sidebar.scan",
+      url: "/dashboard/scan",
+      icon: IconBarcode,
+    },
+  ],
+  navInventory: [
+    {
+      title: "common.sidebar.articles",
+      url: "/dashboard/articles",
+      icon: IconPackage,
+    },
+    {
+      title: "common.sidebar.stock",
+      url: "/dashboard/stock",
+      icon: IconStack2,
+    },
+    {
+      title: "common.sidebar.bookings",
+      url: "/dashboard/bookings",
+      icon: IconHistory,
+    },
+    {
+      title: "common.sidebar.reorder",
+      url: "/dashboard/reorder",
+      icon: IconShoppingCart,
+    },
+  ],
+  navOrganisation: [
+    {
+      title: "common.sidebar.warehouses",
+      url: "/dashboard/warehouses",
+      icon: IconBuildingWarehouse,
+    },
+    {
+      title: "common.sidebar.categories",
+      url: "/dashboard/categories",
+      icon: IconCategory,
     },
   ],
   navAdmin: [
@@ -93,6 +139,14 @@ export function SidebarComponent({
       </SidebarHeader>
       <SidebarContent>
         <SidebarItems items={data.navMain} />
+        <SidebarItems
+          title={"common.sidebar.inventory"}
+          items={data.navInventory}
+        />
+        <SidebarItems
+          title={"common.sidebar.organisation"}
+          items={data.navOrganisation}
+        />
         {isAdmin && (
           <SidebarItems title={"common.sidebar.admin"} items={data.navAdmin} />
         )}

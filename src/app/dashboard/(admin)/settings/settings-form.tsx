@@ -12,6 +12,10 @@ import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { createZodErrorMap } from "~/components/forms/error-map";
 import {
+  BARCODE_PREFIX_MAX,
+  LABEL_GRID_MAX,
+  LABEL_MM_MAX,
+  REVERSAL_WINDOW_MAX_MINUTES,
   AUDIT_RETENTION_MAX_DAYS,
   DIRECTORY_SYNC_INTERVAL_MAX_HOURS,
   DIRECTORY_SYNC_INTERVAL_MIN_HOURS,
@@ -26,8 +30,10 @@ import {
   NumberSetting,
   SelectSetting,
   SwitchSetting,
+  TextSetting,
 } from "~/app/dashboard/(admin)/settings/setting-fields";
 import { DirectorySyncStatus } from "~/app/dashboard/(admin)/settings/directory-sync-status";
+import { MailSettings } from "~/app/dashboard/(admin)/settings/mail-settings";
 import { AuditRetentionStatus } from "~/app/dashboard/(admin)/settings/audit-retention-status";
 
 export function SettingsForm() {
@@ -130,6 +136,136 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
             />
           </Panel>
         </Section>
+
+        <Section
+          title={t("admin.settings.articles.title")}
+          description={t("admin.settings.articles.description")}
+        >
+          <Panel className="divide-y">
+            <TextSetting
+              control={control}
+              name="barcodePrefix"
+              label={t("admin.settings.articles.prefix")}
+              description={t("admin.settings.articles.prefixHint", {
+                example: `${values.barcodePrefix ?? ""}00042`,
+              })}
+              maxLength={BARCODE_PREFIX_MAX}
+              transform={(value) => value.toUpperCase()}
+            />
+            <NumberSetting
+              control={control}
+              name="reversalWindowMinutes"
+              label={t("admin.settings.articles.reversalWindow")}
+              description={t("admin.settings.articles.reversalWindowHint")}
+              unit={t("admin.settings.articles.minutes")}
+              min={0}
+              max={REVERSAL_WINDOW_MAX_MINUTES}
+            />
+          </Panel>
+        </Section>
+
+        <Section
+          title={t("admin.settings.labels.title")}
+          description={t("admin.settings.labels.description")}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" asChild>
+                <a href="/api/labels?test=sheet" target="_blank" rel="noopener">
+                  {t("admin.settings.labels.testSheet")}
+                </a>
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <a
+                  href="/api/labels?test=single"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {t("admin.settings.labels.testSingle")}
+                </a>
+              </Button>
+            </div>
+          }
+        >
+          <Panel className="divide-y">
+            <NumberSetting
+              control={control}
+              name="labelSheetColumns"
+              label={t("admin.settings.labels.columns")}
+              unit={t("admin.settings.labels.labels")}
+              min={1}
+              max={LABEL_GRID_MAX}
+            />
+            <NumberSetting
+              control={control}
+              name="labelSheetRows"
+              label={t("admin.settings.labels.rows")}
+              unit={t("admin.settings.labels.labels")}
+              min={1}
+              max={LABEL_GRID_MAX}
+            />
+            {(
+              [
+                ["labelSheetWidth", "width"],
+                ["labelSheetHeight", "height"],
+                ["labelSheetMarginTop", "marginTop"],
+                ["labelSheetMarginLeft", "marginLeft"],
+                ["labelSheetGapX", "gapX"],
+                ["labelSheetGapY", "gapY"],
+              ] as const
+            ).map(([name, label]) => (
+              <NumberSetting
+                key={name}
+                control={control}
+                name={name}
+                label={t(`admin.settings.labels.${label}`)}
+                unit="mm"
+                min={0}
+                max={LABEL_MM_MAX}
+                step={0.1}
+              />
+            ))}
+          </Panel>
+          <p className="text-muted-foreground px-1 text-sm">
+            {t("admin.settings.labels.singleTitle")}
+          </p>
+          <Panel className="divide-y">
+            <NumberSetting
+              control={control}
+              name="labelSingleWidth"
+              label={t("admin.settings.labels.width")}
+              unit="mm"
+              min={10}
+              max={LABEL_MM_MAX}
+              step={0.1}
+            />
+            <NumberSetting
+              control={control}
+              name="labelSingleHeight"
+              label={t("admin.settings.labels.height")}
+              unit="mm"
+              min={10}
+              max={LABEL_MM_MAX}
+              step={0.1}
+            />
+          </Panel>
+        </Section>
+
+        <Section
+          title={t("admin.settings.notifications.title")}
+          description={t("admin.settings.notifications.description")}
+        >
+          <Panel>
+            <TextSetting
+              control={control}
+              name="digestTime"
+              type="time"
+              label={t("admin.settings.notifications.digestTime")}
+              description={t("admin.settings.notifications.digestTimeHint")}
+            />
+          </Panel>
+        </Section>
+
+        <MailSettings />
 
         <Section
           title={t("admin.settings.directory.title")}

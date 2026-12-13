@@ -1,6 +1,6 @@
 export const locales = ["en-US", "de-DE"] as const;
 export type Locale = (typeof locales)[number];
-export const defaultLocale: Locale = "en-US";
+export const defaultLocale: Locale = "de-DE";
 
 /** Maps a primary language subtag (e.g. `de`) to the locale we ship for it. */
 const localeByLanguage: Record<string, Locale> = Object.fromEntries(

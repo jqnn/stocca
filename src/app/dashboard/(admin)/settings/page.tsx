@@ -14,6 +14,7 @@ export default async function SettingsPage() {
 
   void api.settings.get.prefetch();
   void api.settings.status.prefetch();
+  void api.mail.get.prefetch();
 
   return (
     <>

@@ -19,7 +19,7 @@ export interface BaseFieldProps<
   name: TName;
   label: string;
   /** Helper text rendered below the control and linked via aria-describedby. */
-  description?: string;
+  description?: React.ReactNode;
   /** Marks the field as required (visual asterisk + `aria-required`). */
   required?: boolean;
   disabled?: boolean;
@@ -37,7 +37,7 @@ export function FieldRow({
   children,
 }: {
   label: string;
-  description?: string;
+  description?: React.ReactNode;
   required?: boolean;
   children: React.ReactNode;
 }) {
