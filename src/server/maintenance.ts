@@ -9,6 +9,7 @@ import {
   setLastAuditPrune,
 } from "~/server/settings";
 import { runDirectorySync } from "~/server/directory-sync";
+import { runLowStockDigest } from "~/server/digest";
 
 type Db = typeof appDb;
 
@@ -82,15 +83,17 @@ export async function runMaintenance(db: Db, now = Date.now()) {
     }
 
     await pruneExpiredSessions(db, now);
+    await runLowStockDigest(db, new Date(now));
   } catch (error) {
     console.error("[maintenance] Scheduled maintenance failed:", error);
   }
 }
 
 /**
- * Checks periodically whether the directory sync or the audit log cleanup is
- * due (see the admin settings), and removes expired sessions. The "last run"
- * timestamps live in the database, so a restart does not reset the intervals.
+ * Checks periodically whether the directory sync, the audit log cleanup or
+ * the daily low-stock email is due (see the admin settings), and removes
+ * expired sessions. The "last run" timestamps live in the database, so a
+ * restart does not reset the intervals.
  */
 export function startMaintenanceScheduler(db: Db) {
   // `next dev` may evaluate instrumentation more than once

@@ -1,0 +1,11 @@
+{
+  "digest": {
+    "subject": "{count, plural, one {# article} other {# articles}} below minimum stock",
+    "greeting": "Hello {name},",
+    "intro": "these articles are below their minimum stock and have not been ordered yet:",
+    "line": "{quantity} of minimum {minimum} {unit}",
+    "link": "Reorder list: {url}",
+    "open": "Open the reorder list",
+    "footer": "You receive this email as a warehouse manager in stocca. You can switch it off in your user menu."
+  }
+}

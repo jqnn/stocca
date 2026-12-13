@@ -80,9 +80,18 @@ function createMockDb(state: MockState) {
     },
     warehouse: {
       findUnique: vi.fn(async ({ where }: FindArgs) =>
-        state.warehouses.has(where.id as number) ? { id: where.id } : null,
+        state.warehouses.has(where.id as number)
+          ? { id: where.id, archived: false }
+          : null,
       ),
+      create: vi.fn(async () => ({ id: 3, name: "New" })),
     },
+    // inventory tables: a forbidden call must never reach them
+    stock: { upsert: vi.fn(), updateMany: vi.fn(), createMany: vi.fn() },
+    booking: { create: vi.fn(), findUnique: vi.fn() },
+    article: { create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    category: { create: vi.fn(), findUnique: vi.fn(async () => ({ id: 1 })) },
+    auditLog: { create: vi.fn(async () => ({})) },
     warehouseMember: {
       findUnique: vi.fn(async ({ where }: FindArgs) => {
         const key = where.userId_warehouseId as {
@@ -313,5 +322,135 @@ describe("warehouse roles", () => {
     await expect(
       assertWarehouseRole(ctxFor(PLAIN_USER), WAREHOUSE_B, "READER"),
     ).resolves.toBe("READER");
+  });
+});
+
+describe("inventory procedures", () => {
+  const untouched = () => {
+    expect(db.stock.upsert).not.toHaveBeenCalled();
+    expect(db.stock.createMany).not.toHaveBeenCalled();
+    expect(db.booking.create).not.toHaveBeenCalled();
+    expect(db.article.create).not.toHaveBeenCalled();
+  };
+
+  it("lets only staff and managers book", async () => {
+    const booking = {
+      type: "WITHDRAWAL" as const,
+      articleId: 1,
+      quantity: 1,
+    };
+    // READER (no stored role) in warehouse B
+    await expectCode(
+      callerFor(PLAIN_USER).booking.book({
+        ...booking,
+        warehouseId: WAREHOUSE_B,
+      }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      callerFor(PLAIN_USER).booking.transfer({
+        articleId: 1,
+        fromWarehouseId: WAREHOUSE_A,
+        toWarehouseId: WAREHOUSE_B,
+        quantity: 1,
+      }),
+      "FORBIDDEN",
+    );
+    untouched();
+  });
+
+  it("reserves stocktaking, minimums and roles for managers", async () => {
+    const staff = callerFor(PLAIN_USER); // STAFF in A
+    await expectCode(
+      staff.booking.adjust({
+        articleId: 1,
+        warehouseId: WAREHOUSE_A,
+        counted: 3,
+        comment: "count",
+      }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      staff.stock.updateSettings({
+        articleId: 1,
+        warehouseId: WAREHOUSE_A,
+        minQuantity: 5,
+      }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      staff.warehouse.setMemberRole({
+        warehouseId: WAREHOUSE_A,
+        userId: PLAIN_USER,
+        role: "MANAGER",
+      }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      staff.warehouse.setArchived({ id: WAREHOUSE_A, archived: true }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      staff.warehouse.update({ id: WAREHOUSE_A, name: "x" }),
+      "FORBIDDEN",
+    );
+    untouched();
+  });
+
+  it("lets only operators and administrators maintain the catalog", async () => {
+    const user = callerFor(OTHER_USER); // manager of A, but global USER
+    await expectCode(user.category.create({ name: "Cables" }), "FORBIDDEN");
+    await expectCode(user.category.delete({ id: 1 }), "FORBIDDEN");
+    await expectCode(
+      user.article.create({ name: "Cable", categoryId: 1, unit: "PIECE" }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      user.article.setActive({ id: 1, active: false }),
+      "FORBIDDEN",
+    );
+    expect(db.category.create).not.toHaveBeenCalled();
+    untouched();
+  });
+
+  it("needs STAFF for the initial stock of a new article", async () => {
+    await expectCode(
+      callerFor(OPERATOR).article.create({
+        name: "Cable",
+        categoryId: 1,
+        unit: "PIECE",
+        initialStock: { warehouseId: WAREHOUSE_A, quantity: 5 },
+      }),
+      "FORBIDDEN",
+    );
+    untouched();
+  });
+
+  it("creates warehouses from the configured global role on", async () => {
+    // default: OPERATOR
+    await expectCode(
+      callerFor(PLAIN_USER).warehouse.create({ name: "Branch" }),
+      "FORBIDDEN",
+    );
+    await callerFor(OPERATOR).warehouse.create({ name: "Branch" });
+    expect(db.warehouse.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          members: { create: { userId: OPERATOR, role: "MANAGER" } },
+        }) as unknown,
+      }),
+    );
+
+    state.settings = [{ key: "warehouseCreationRole", value: "USER" }];
+    await callerFor(PLAIN_USER).warehouse.create({ name: "Branch 2" });
+    expect(db.warehouse.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the mail settings admin-only", async () => {
+    await expectCode(callerFor(OPERATOR).mail.get(), "FORBIDDEN");
+    await expectCode(
+      callerFor(OPERATOR).mail.sendTest({ to: "a@example.com" }),
+      "FORBIDDEN",
+    );
   });
 });

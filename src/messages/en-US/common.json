@@ -30,7 +30,16 @@
     "users": "Users",
     "authMethods": "Authentication methods",
     "settings": "Settings",
-    "logout": "Log out"
+    "logout": "Log out",
+    "scan": "Scan",
+    "articles": "Articles",
+    "stock": "Stock",
+    "bookings": "Bookings",
+    "reorder": "Reorder list",
+    "warehouses": "Warehouses",
+    "categories": "Categories",
+    "inventory": "Inventory",
+    "organisation": "Organisation"
   },
   "mutation": {
     "loading": {
@@ -53,5 +62,28 @@
     "manager": "Manager",
     "staff": "Staff",
     "reader": "Reader"
-  }
+  },
+  "units": {
+    "PIECE": "pcs",
+    "PACK": "packs",
+    "ROLL": "rolls",
+    "METER": "m"
+  },
+  "unitNames": {
+    "PIECE": "Piece",
+    "PACK": "Pack",
+    "ROLL": "Roll",
+    "METER": "Metre"
+  },
+  "bookingTypes": {
+    "WITHDRAWAL": "Withdrawal",
+    "RECEIPT": "Receipt",
+    "TRANSFER_OUT": "Transfer out",
+    "TRANSFER_IN": "Transfer in",
+    "INITIAL": "Initial stock",
+    "ADJUSTMENT": "Correction",
+    "REVERSAL": "Reversal"
+  },
+  "edit": "Edit",
+  "back": "Back"
 }

@@ -58,12 +58,12 @@ export async function updateSettings(
   return { settings: next, changed };
 }
 
-async function readState<T>(database: SettingsDb, key: string) {
+export async function readState<T>(database: SettingsDb, key: string) {
   const row = await database.setting.findUnique({ where: { key } });
   return (row?.value ?? null) as T | null;
 }
 
-async function writeState(
+export async function writeState(
   database: SettingsDb,
   key: string,
   value: Prisma.InputJsonValue,

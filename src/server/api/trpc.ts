@@ -16,6 +16,7 @@ import { auth, type Session } from "~/server/auth";
 import { getClientIpFromHeaders } from "~/server/auth/rate-limit";
 import { db } from "~/server/db";
 import { RATE_LIMITED_MESSAGE } from "~/lib/rate-limit";
+import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import {
   consumeRateLimit,
   ipClient,
@@ -209,6 +210,19 @@ export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
 });
 
 /**
+ * Operator procedure
+ *
+ * Users with the global role OPERATOR or ADMINISTRATOR, who maintain the
+ * article catalog and the categories.
+ */
+export const operatorProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (ctx.user.role === Role.USER) {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
+  return next();
+});
+
+/**
  * 4. AUTHORIZATION HELPERS
  *
  * Warehouse-scoped authorization. Every user is at least READER in every
@@ -222,15 +236,7 @@ type AuthzCtx = {
   user: { id: number; role: Role };
 };
 
-const WAREHOUSE_ROLE_RANK: Record<WarehouseRole, number> = {
-  READER: 0,
-  STAFF: 1,
-  MANAGER: 2,
-};
-
-export function hasWarehouseRole(role: WarehouseRole, minRole: WarehouseRole) {
-  return WAREHOUSE_ROLE_RANK[role] >= WAREHOUSE_ROLE_RANK[minRole];
-}
+export { hasWarehouseRole };
 
 /** The role stored for `userId` in the warehouse, or READER without a row. */
 export async function getMemberRole(
@@ -261,6 +267,29 @@ export async function getWarehouseRole(
   if (!warehouse) throw new TRPCError({ code: "NOT_FOUND" });
   if (ctx.user.role === Role.ADMINISTRATOR) return WarehouseRole.MANAGER;
   return getMemberRole(ctx.db, ctx.user.id, warehouseId);
+}
+
+/**
+ * The caller's effective role in every warehouse at once, for lists. Use
+ * `roleIn(roles, warehouseId)` to read it.
+ */
+export async function getWarehouseRoles(
+  ctx: AuthzCtx,
+): Promise<Map<number, WarehouseRole> | "ALL_MANAGER"> {
+  if (ctx.user.role === Role.ADMINISTRATOR) return "ALL_MANAGER";
+  const rows = await ctx.db.warehouseMember.findMany({
+    where: { userId: ctx.user.id },
+    select: { warehouseId: true, role: true },
+  });
+  return new Map(rows.map((row) => [row.warehouseId, row.role]));
+}
+
+export function roleIn(
+  roles: Map<number, WarehouseRole> | "ALL_MANAGER",
+  warehouseId: number,
+): WarehouseRole {
+  if (roles === "ALL_MANAGER") return WarehouseRole.MANAGER;
+  return roles.get(warehouseId) ?? WarehouseRole.READER;
 }
 
 /**

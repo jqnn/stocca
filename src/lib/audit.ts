@@ -35,7 +35,21 @@ export const AUDIT_CATEGORIES = {
     "WAREHOUSE_RESTORED",
     "MEMBER_ROLE_CHANGED",
   ],
-  system: ["SETTINGS_UPDATED", "DIRECTORY_SYNCED", "AUDIT_LOG_PRUNED"],
+  catalog: [
+    "ARTICLE_CREATED",
+    "ARTICLE_UPDATED",
+    "ARTICLE_DEACTIVATED",
+    "ARTICLE_ACTIVATED",
+    "CATEGORY_CREATED",
+    "CATEGORY_UPDATED",
+    "CATEGORY_DELETED",
+  ],
+  system: [
+    "SETTINGS_UPDATED",
+    "MAIL_SETTINGS_UPDATED",
+    "DIRECTORY_SYNCED",
+    "AUDIT_LOG_PRUNED",
+  ],
 } as const;
 
 export type AuditCategory = keyof typeof AUDIT_CATEGORIES;

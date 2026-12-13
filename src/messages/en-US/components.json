@@ -23,6 +23,9 @@
     "theme": "Appearance",
     "light": "Light",
     "dark": "Dark",
-    "system": "Match system"
+    "system": "Match system",
+    "notifications": "Notifications",
+    "lowStockDigest": "Daily low-stock email",
+    "noEmail": "No email address stored. Ask an administrator."
   }
 }

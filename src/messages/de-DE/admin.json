@@ -37,7 +37,8 @@
       "auth": "Anmeldung",
       "users": "Benutzer",
       "warehouses": "Lager",
-      "system": "System"
+      "system": "System",
+      "catalog": "Katalog"
     },
     "empty": "Noch keine Einträge. Ereignisse werden ab jetzt protokolliert.",
     "noMatches": "Keine Einträge passen zum Filter.",
@@ -63,7 +64,15 @@
       "MEMBER_ROLE_CHANGED": "<b>{actor}</b> hat die Lagerrolle von <b>{target}</b> geändert",
       "SETTINGS_UPDATED": "<b>{actor}</b> hat die Einstellungen geändert",
       "DIRECTORY_SYNCED": "Verzeichnis-Synchronisation abgeschlossen",
-      "AUDIT_LOG_PRUNED": "Alte Audit-Log-Einträge wurden gelöscht"
+      "AUDIT_LOG_PRUNED": "Alte Audit-Log-Einträge wurden gelöscht",
+      "ARTICLE_CREATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> angelegt",
+      "ARTICLE_UPDATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> bearbeitet",
+      "ARTICLE_DEACTIVATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> deaktiviert",
+      "ARTICLE_ACTIVATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> wieder aktiviert",
+      "CATEGORY_CREATED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> angelegt",
+      "CATEGORY_UPDATED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> umbenannt",
+      "CATEGORY_DELETED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> gelöscht",
+      "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> hat die E-Mail-Einstellungen geändert"
     }
   },
   "settings": {
@@ -136,6 +145,57 @@
       "webHint": "Anfragen pro Minute für jeden angemeldeten Benutzer; Anmeldeversuche und nicht angemeldete Besucher zählen pro IP-Adresse. Kurze Spitzen bis zum Limit sind erlaubt. 0 schaltet die Begrenzung ab, sonst mindestens {min}.",
       "perMinute": "pro Minute",
       "perInstance": "Anfragen werden auf jeder Serverinstanz im Speicher gezählt; nach einem Neustart beginnt die Zählung von vorn."
+    },
+    "articles": {
+      "title": "Artikel & Buchungen",
+      "description": "Barcodes neuer Artikel und das Rückgängigmachen von Buchungen.",
+      "prefix": "Barcode-Präfix",
+      "prefixHint": "Anfang des Barcodes neuer Artikel, z. B. {example}. Großbuchstaben, Ziffern und Bindestriche. Bestehende Artikel behalten ihren Barcode.",
+      "reversalWindow": "Storno-Zeitfenster für Mitarbeiter",
+      "reversalWindowHint": "Wie lange Mitarbeiter ihre eigenen Buchungen stornieren dürfen. 0 schaltet es ab. Verwalter können immer stornieren.",
+      "minutes": "Minuten"
+    },
+    "labels": {
+      "title": "Etiketten",
+      "description": "Aufteilung des A4-Etikettenbogens (Standard: Avery Zweckform 3474, 3 × 8 Etiketten à 70 × 37 mm) und Einzeletiketten für Etikettendrucker.",
+      "testSheet": "Testbogen",
+      "testSingle": "Testetikett",
+      "columns": "Spalten",
+      "rows": "Zeilen",
+      "labels": "Etiketten",
+      "width": "Etikettenbreite",
+      "height": "Etikettenhöhe",
+      "marginTop": "Oberer Rand des Bogens",
+      "marginLeft": "Linker Rand des Bogens",
+      "gapX": "Waagerechter Abstand zwischen Etiketten",
+      "gapY": "Senkrechter Abstand zwischen Etiketten",
+      "singleTitle": "Einzeletikett (Etikettendrucker)"
+    },
+    "notifications": {
+      "title": "Benachrichtigungen",
+      "description": "Einmal am Tag bekommen Lagerverwalter mit E-Mail-Adresse eine Liste der Artikel unter Mindestbestand, die noch nicht bestellt sind. An Tagen ohne solche Artikel wird keine Mail verschickt.",
+      "digestTime": "Uhrzeit der täglichen Mail",
+      "digestTimeHint": "Serverzeit (TZ in docker-compose.yml setzen)."
     }
+  },
+  "mail": {
+    "title": "E-Mail-Server",
+    "description": "SMTP-Server für die tägliche Mindestbestands-Mail.",
+    "enabled": "E-Mails verschicken",
+    "host": "SMTP-Server",
+    "port": "Port",
+    "security": "Verschlüsselung",
+    "none": "Keine",
+    "user": "Benutzername",
+    "userHint": "Leer, wenn der Server keine Anmeldung braucht.",
+    "password": "Passwort",
+    "passwordKeep": "Leer lassen, um das gespeicherte Passwort zu behalten.",
+    "from": "Absender",
+    "test": "Testmail senden",
+    "testPlaceholder": "Empfängeradresse",
+    "sendTest": "Senden",
+    "testSent": "Testmail an {to} verschickt.",
+    "lastDigest": "Letzte tägliche Mail: {date} · {sent} verschickt, {failed} fehlgeschlagen.",
+    "noDigestYet": "Bisher wurde keine tägliche Mail verschickt."
   }
 }

@@ -31,3 +31,13 @@ export const EMAIL_MAX = VARCHAR_MAX;
 
 export const SEARCH_QUERY_MAX = 64;
 export const SEARCH_TAKE_MAX = 20;
+
+/** Largest quantity of a single booking, stock or minimum. */
+export const QUANTITY_MAX = 1_000_000;
+export const COMMENT_MAX = 1_000;
+export const URL_MAX = 2_000;
+/**
+ * Article photo data URL (`MEDIUMTEXT`). The browser scales photos down to
+ * 512×512 before uploading (see `~/lib/article-image`), which stays far below.
+ */
+export const ARTICLE_IMAGE_MAX = 512 * 1024;

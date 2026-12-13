@@ -37,7 +37,8 @@
       "auth": "Sign-in",
       "users": "Users",
       "warehouses": "Warehouses",
-      "system": "System"
+      "system": "System",
+      "catalog": "Catalog"
     },
     "empty": "No entries yet. Events are recorded from now on.",
     "noMatches": "No entries match the filter.",
@@ -63,7 +64,15 @@
       "MEMBER_ROLE_CHANGED": "<b>{actor}</b> changed the warehouse role of <b>{target}</b>",
       "SETTINGS_UPDATED": "<b>{actor}</b> changed the instance settings",
       "DIRECTORY_SYNCED": "Directory sync completed",
-      "AUDIT_LOG_PRUNED": "Old audit log entries were deleted"
+      "AUDIT_LOG_PRUNED": "Old audit log entries were deleted",
+      "ARTICLE_CREATED": "<b>{actor}</b> created the article <b>{target}</b>",
+      "ARTICLE_UPDATED": "<b>{actor}</b> edited the article <b>{target}</b>",
+      "ARTICLE_DEACTIVATED": "<b>{actor}</b> deactivated the article <b>{target}</b>",
+      "ARTICLE_ACTIVATED": "<b>{actor}</b> reactivated the article <b>{target}</b>",
+      "CATEGORY_CREATED": "<b>{actor}</b> created the category <b>{target}</b>",
+      "CATEGORY_UPDATED": "<b>{actor}</b> renamed the category <b>{target}</b>",
+      "CATEGORY_DELETED": "<b>{actor}</b> deleted the category <b>{target}</b>",
+      "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> changed the email settings"
     }
   },
   "settings": {
@@ -136,6 +145,57 @@
       "webHint": "Requests per minute for each signed-in user; sign-ins and visitors who are not signed in count per IP address. Short bursts up to the limit are allowed. 0 turns the limit off, otherwise at least {min}.",
       "perMinute": "per minute",
       "perInstance": "Requests are counted in memory on each server instance and the count starts over after a restart."
+    },
+    "articles": {
+      "title": "Articles & bookings",
+      "description": "Barcodes of new articles and undoing bookings.",
+      "prefix": "Barcode prefix",
+      "prefixHint": "Start of the barcode of new articles, e.g. {example}. Capital letters, digits and hyphens. Existing articles keep their barcode.",
+      "reversalWindow": "Undo window for staff",
+      "reversalWindowHint": "How long staff may reverse their own bookings. 0 turns it off. Managers can always reverse bookings.",
+      "minutes": "minutes"
+    },
+    "labels": {
+      "title": "Labels",
+      "description": "Layout of the A4 label sheet (default: Avery Zweckform 3474, 3 × 8 labels of 70 × 37 mm) and of single labels for label printers.",
+      "testSheet": "Test sheet",
+      "testSingle": "Test label",
+      "columns": "Columns",
+      "rows": "Rows",
+      "labels": "labels",
+      "width": "Label width",
+      "height": "Label height",
+      "marginTop": "Top margin of the sheet",
+      "marginLeft": "Left margin of the sheet",
+      "gapX": "Horizontal gap between labels",
+      "gapY": "Vertical gap between labels",
+      "singleTitle": "Single label (label printer)"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "description": "Once a day, warehouse managers with an email address get a list of the articles below their minimum that are not ordered yet. No email is sent on days without such articles.",
+      "digestTime": "Time of the daily email",
+      "digestTimeHint": "Server time (set TZ in docker-compose.yml)."
     }
+  },
+  "mail": {
+    "title": "Email server",
+    "description": "SMTP server for the daily low-stock email.",
+    "enabled": "Send emails",
+    "host": "SMTP server",
+    "port": "Port",
+    "security": "Encryption",
+    "none": "None",
+    "user": "User name",
+    "userHint": "Empty if the server needs no sign-in.",
+    "password": "Password",
+    "passwordKeep": "Leave empty to keep the stored password.",
+    "from": "Sender",
+    "test": "Send a test mail",
+    "testPlaceholder": "Recipient address",
+    "sendTest": "Send",
+    "testSent": "Test mail sent to {to}.",
+    "lastDigest": "Last daily email: {date} · {sent} sent, {failed} failed.",
+    "noDigestYet": "No daily email has been sent yet."
   }
 }

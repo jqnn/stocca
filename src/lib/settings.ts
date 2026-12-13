@@ -34,6 +34,16 @@ function rateLimitSchema(min: number) {
     });
 }
 
+export const BARCODE_PREFIX_MAX = 10;
+export const REVERSAL_WINDOW_MAX_MINUTES = 1440;
+/** Label sizes and page margins, in millimetres. */
+export const LABEL_MM_MAX = 300;
+export const LABEL_GRID_MAX = 20;
+
+const millimetres = z.number().min(0).max(LABEL_MM_MAX);
+const labelSize = z.number().min(10).max(LABEL_MM_MAX);
+const gridCount = z.number().int().min(1).max(LABEL_GRID_MAX);
+
 export const settingsSchema = z.object({
   /** Preselected role when creating a user; role of imported users. */
   defaultRole: z.nativeEnum(Role),
@@ -56,6 +66,38 @@ export const settingsSchema = z.object({
   webRateLimitPerMinute: rateLimitSchema(WEB_RATE_LIMIT_MIN_PER_MINUTE),
   /** Requests per minute per API key on the REST API. */
   apiRateLimitPerMinute: rateLimitSchema(1),
+  /**
+   * Start of the barcode of new articles, e.g. "IT-" → "IT-00042". Changing
+   * it only affects articles created afterwards.
+   */
+  barcodePrefix: z
+    .string()
+    .trim()
+    .max(BARCODE_PREFIX_MAX)
+    .regex(/^[A-Z0-9-]*$/),
+  /**
+   * Minutes in which staff may reverse their own bookings; 0 turns it off.
+   * Managers may always reverse bookings.
+   */
+  reversalWindowMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(REVERSAL_WINDOW_MAX_MINUTES),
+  /** Local time ("HH:MM") of the daily low-stock email. */
+  digestTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+  /** Label sheet (A4): grid, label size and page margins. */
+  labelSheetColumns: gridCount,
+  labelSheetRows: gridCount,
+  labelSheetWidth: labelSize,
+  labelSheetHeight: labelSize,
+  labelSheetMarginTop: millimetres,
+  labelSheetMarginLeft: millimetres,
+  labelSheetGapX: millimetres,
+  labelSheetGapY: millimetres,
+  /** Single label for label printers: one label per page. */
+  labelSingleWidth: labelSize,
+  labelSingleHeight: labelSize,
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -76,6 +118,21 @@ export const DEFAULT_SETTINGS: Settings = {
   auditRetentionDays: 0,
   webRateLimitPerMinute: 300,
   apiRateLimitPerMinute: 120,
+  barcodePrefix: "IT-",
+  reversalWindowMinutes: 10,
+  digestTime: "07:00",
+  // Avery Zweckform 3474: 3 × 8 labels of 70 × 37 mm
+  labelSheetColumns: 3,
+  labelSheetRows: 8,
+  labelSheetWidth: 70,
+  labelSheetHeight: 37,
+  labelSheetMarginTop: 0.5,
+  labelSheetMarginLeft: 0,
+  labelSheetGapX: 0,
+  labelSheetGapY: 0,
+  // e.g. Brother DK-11209 address labels (62 × 29 mm)
+  labelSingleWidth: 62,
+  labelSingleHeight: 29,
 };
 
 const ROLE_RANK: Record<Role, number> = {

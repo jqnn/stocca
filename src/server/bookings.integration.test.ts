@@ -1,0 +1,222 @@
+/**
+ * Booking logic against a real MySQL/MariaDB (row locks, unique constraints,
+ * transactions). Runs only with TEST_DATABASE_URL pointing at a disposable
+ * database with the migrations applied, e.g.
+ *
+ *   TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca npx vitest run bookings.integration
+ */
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { adjust, book, reverse, transfer } from "~/server/bookings";
+
+const url = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!url)("bookings (database)", () => {
+  const db = new PrismaClient({ datasourceUrl: url });
+  let userId: number;
+  let main: number;
+  let branch: number;
+  let articleId: number;
+  const suffix = Date.now().toString(36);
+
+  const stockOf = async (warehouseId: number) =>
+    (
+      await db.stock.findUnique({
+        where: { articleId_warehouseId: { articleId, warehouseId } },
+      })
+    )?.quantity ?? 0;
+
+  const allow = async () => undefined;
+
+  beforeAll(async () => {
+    const method =
+      (await db.authMethod.findFirst({ where: { type: "LOCAL" } })) ??
+      (await db.authMethod.create({ data: { description: `local-${suffix}` } }));
+    userId = (
+      await db.user.create({
+        data: { userName: `int-${suffix}`, authMethodId: method.id },
+      })
+    ).id;
+    main = (await db.warehouse.create({ data: { name: `Main ${suffix}` } })).id;
+    branch = (await db.warehouse.create({ data: { name: `Branch ${suffix}` } }))
+      .id;
+    const category = await db.category.create({
+      data: { name: `Cables ${suffix}` },
+    });
+    articleId = (
+      await db.article.create({
+        data: { code: `INT-${suffix}`, name: "Cable", categoryId: category.id },
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    await db.$disconnect();
+  });
+
+  it("books receipts and withdrawals and records the stock after", async () => {
+    const receipt = await book(db, {
+      type: "RECEIPT",
+      articleId,
+      warehouseId: main,
+      quantity: 10,
+      userId,
+    });
+    expect(receipt.stockAfter).toBe(10);
+    const withdrawal = await book(db, {
+      type: "WITHDRAWAL",
+      articleId,
+      warehouseId: main,
+      quantity: 3,
+      userId,
+    });
+    expect(withdrawal).toMatchObject({ quantity: -3, stockAfter: 7 });
+    expect(await stockOf(main)).toBe(7);
+  });
+
+  it("keeps the stock consistent under concurrent withdrawals", async () => {
+    const before = await stockOf(main);
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        book(db, {
+          type: "WITHDRAWAL",
+          articleId,
+          warehouseId: main,
+          quantity: 1,
+          userId,
+        }),
+      ),
+    );
+    expect(await stockOf(main)).toBe(before - 20);
+    // every booking saw its own, distinct stock level
+    const after = results.map((result) => result.stockAfter).sort((a, b) => a - b);
+    expect(new Set(after).size).toBe(20);
+    expect(after[0]).toBe(before - 20);
+    // negative stock is allowed and flagged
+    expect(results.some((result) => result.negative)).toBe(true);
+  });
+
+  it("clears the ordered mark on the next receipt", async () => {
+    await db.stock.update({
+      where: { articleId_warehouseId: { articleId, warehouseId: main } },
+      data: { orderedAt: new Date(), orderedQuantity: 5, minQuantity: 50 },
+    });
+    const result = await book(db, {
+      type: "RECEIPT",
+      articleId,
+      warehouseId: main,
+      quantity: 1,
+      userId,
+    });
+    expect(result.belowMinimum).toBe(true);
+    const stock = await db.stock.findUniqueOrThrow({
+      where: { articleId_warehouseId: { articleId, warehouseId: main } },
+    });
+    expect(stock.orderedAt).toBeNull();
+    expect(stock.orderedQuantity).toBeNull();
+  });
+
+  it("counts stock with an adjustment of the difference", async () => {
+    const result = await adjust(db, {
+      articleId,
+      warehouseId: main,
+      counted: 30,
+      comment: "stocktaking",
+      userId,
+    });
+    expect(result.stockAfter).toBe(30);
+    expect(await stockOf(main)).toBe(30);
+  });
+
+  it("transfers as a linked pair and reverses both halves", async () => {
+    const { out, in: into } = await transfer(db, {
+      articleId,
+      fromWarehouseId: main,
+      toWarehouseId: branch,
+      quantity: 4,
+      userId,
+    });
+    expect(out.stockAfter).toBe(26);
+    expect(into.stockAfter).toBe(4);
+
+    const reversals = await reverse(db, { id: into.id, userId }, allow);
+    expect(reversals).toHaveLength(2);
+    expect(await stockOf(main)).toBe(30);
+    expect(await stockOf(branch)).toBe(0);
+
+    // neither half can be reversed again, nor the reversals themselves
+    await expect(reverse(db, { id: out.id, userId }, allow)).rejects.toThrow(
+      "ALREADY_REVERSED",
+    );
+    const authorize = async (
+      targets: { type: string; reversedBy: unknown }[],
+    ) => {
+      if (targets.some((target) => target.type === "REVERSAL")) {
+        throw new Error("NOT_REVERSIBLE");
+      }
+    };
+    await expect(
+      reverse(db, { id: reversals[0]!.id, userId }, authorize),
+    ).rejects.toThrow("NOT_REVERSIBLE");
+  });
+
+  it("lets only one of two concurrent reversals win", async () => {
+    const booking = await book(db, {
+      type: "WITHDRAWAL",
+      articleId,
+      warehouseId: main,
+      quantity: 2,
+      userId,
+    });
+    const settled = await Promise.allSettled([
+      reverse(db, { id: booking.id, userId }, allow),
+      reverse(db, { id: booking.id, userId }, allow),
+    ]);
+    expect(settled.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await stockOf(main)).toBe(30);
+  });
+
+  it("refuses bookings in archived warehouses and of inactive articles", async () => {
+    await db.warehouse.update({ where: { id: branch }, data: { archived: true } });
+    await expect(
+      book(db, {
+        type: "RECEIPT",
+        articleId,
+        warehouseId: branch,
+        quantity: 1,
+        userId,
+      }),
+    ).rejects.toThrow("WAREHOUSE_ARCHIVED");
+
+    await db.article.update({ where: { id: articleId }, data: { active: false } });
+    await expect(
+      book(db, {
+        type: "WITHDRAWAL",
+        articleId,
+        warehouseId: main,
+        quantity: 1,
+        userId,
+      }),
+    ).rejects.toThrow("ARTICLE_INACTIVE");
+    // a manager can still count the remaining stock out
+    const result = await adjust(db, {
+      articleId,
+      warehouseId: main,
+      counted: 0,
+      comment: "disposed",
+      userId,
+    });
+    expect(result.stockAfter).toBe(0);
+  });
+
+  it("journal sums up to the stock", async () => {
+    const sums = await db.booking.groupBy({
+      by: ["warehouseId"],
+      where: { articleId },
+      _sum: { quantity: true },
+    });
+    for (const sum of sums) {
+      expect(sum._sum.quantity).toBe(await stockOf(sum.warehouseId));
+    }
+  });
+});

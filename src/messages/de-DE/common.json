@@ -30,7 +30,16 @@
     "users": "Benutzer",
     "authMethods": "Authentifizierungsmethoden",
     "settings": "Einstellungen",
-    "logout": "Abmelden"
+    "logout": "Abmelden",
+    "scan": "Scannen",
+    "articles": "Artikel",
+    "stock": "Bestand",
+    "bookings": "Buchungen",
+    "reorder": "Nachbestellen",
+    "warehouses": "Lager",
+    "categories": "Kategorien",
+    "inventory": "Lager & Bestand",
+    "organisation": "Verwaltung"
   },
   "mutation": {
     "loading": {
@@ -53,5 +62,28 @@
     "manager": "Verwalter",
     "staff": "Mitarbeiter",
     "reader": "Leser"
-  }
+  },
+  "units": {
+    "PIECE": "Stk.",
+    "PACK": "Pckg.",
+    "ROLL": "Rollen",
+    "METER": "m"
+  },
+  "unitNames": {
+    "PIECE": "Stück",
+    "PACK": "Packung",
+    "ROLL": "Rolle",
+    "METER": "Meter"
+  },
+  "bookingTypes": {
+    "WITHDRAWAL": "Entnahme",
+    "RECEIPT": "Zugang",
+    "TRANSFER_OUT": "Umbuchung aus",
+    "TRANSFER_IN": "Umbuchung ein",
+    "INITIAL": "Anfangsbestand",
+    "ADJUSTMENT": "Korrektur",
+    "REVERSAL": "Storno"
+  },
+  "edit": "Bearbeiten",
+  "back": "Zurück"
 }

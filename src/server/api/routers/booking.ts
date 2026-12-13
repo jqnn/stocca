@@ -1,0 +1,250 @@
+import { BookingType, type Prisma, WarehouseRole } from "@prisma/client";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import {
+  assertWarehouseRole,
+  createTRPCRouter,
+  getWarehouseRole,
+  getWarehouseRoles,
+  hasWarehouseRole,
+  protectedProcedure,
+  publicUserSelect,
+  roleIn,
+} from "~/server/api/trpc";
+import {
+  adjustInput,
+  bookInput,
+  id,
+  journalInput,
+  reverseInput,
+  transferInput,
+} from "~/lib/validators";
+import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
+import { getSettings } from "~/server/settings";
+import {
+  adjust,
+  book,
+  canStillUndo,
+  reversalDenial,
+  reverse,
+  transfer,
+} from "~/server/bookings";
+import { loadReorderList } from "~/server/stock-queries";
+
+/** Journal rows: the booking with article, warehouse and user. */
+export const journalSelect = {
+  id: true,
+  type: true,
+  quantity: true,
+  stockAfter: true,
+  comment: true,
+  createdAt: true,
+  transferId: true,
+  userId: true,
+  reversalOfId: true,
+  reversedBy: { select: { id: true } },
+  article: { select: { id: true, code: true, name: true, unit: true } },
+  warehouse: { select: { id: true, name: true } },
+  user: { select: publicUserSelect },
+} satisfies Prisma.BookingSelect;
+
+/** Start of a local calendar day ("YYYY-MM-DD"). */
+function localDay(value: string, plusDays = 0) {
+  const [year, month, day] = value.split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  return new Date(year, month - 1, day + plusDays);
+}
+
+export function journalWhere(
+  input: z.output<typeof journalInput>,
+): Prisma.BookingWhereInput {
+  return {
+    ...(input.warehouseId && { warehouseId: input.warehouseId }),
+    ...(input.articleId && { articleId: input.articleId }),
+    ...(input.userId && { userId: input.userId }),
+    ...(input.type && { type: input.type }),
+    ...((input.from ?? input.to) && {
+      createdAt: {
+        ...(input.from && { gte: localDay(input.from) }),
+        ...(input.to && { lt: localDay(input.to, 1) }),
+      },
+    }),
+  };
+}
+
+export const bookingRouter = createTRPCRouter({
+  /** Withdrawal, receipt or initial stock (STAFF and above). */
+  book: protectedProcedure.input(bookInput).mutation(async ({ ctx, input }) => {
+    const role = await assertWarehouseRole(
+      ctx,
+      input.warehouseId,
+      WarehouseRole.STAFF,
+    );
+    const settings = await getSettings(ctx.db);
+    const result = await book(ctx.db, { ...input, userId: ctx.user.id });
+    return {
+      ...result,
+      canUndo:
+        role === WarehouseRole.MANAGER ||
+        canStillUndo(result.createdAt, settings.reversalWindowMinutes),
+      undoMinutes: settings.reversalWindowMinutes,
+    };
+  }),
+
+  /** Moves stock between warehouses (STAFF in both). */
+  transfer: protectedProcedure
+    .input(transferInput)
+    .mutation(async ({ ctx, input }) => {
+      await assertWarehouseRole(
+        ctx,
+        input.fromWarehouseId,
+        WarehouseRole.STAFF,
+      );
+      await assertWarehouseRole(ctx, input.toWarehouseId, WarehouseRole.STAFF);
+      return transfer(ctx.db, { ...input, userId: ctx.user.id });
+    }),
+
+  /** Stocktaking / correction (managers, comment required). */
+  adjust: protectedProcedure
+    .input(adjustInput)
+    .mutation(async ({ ctx, input }) => {
+      await assertWarehouseRole(ctx, input.warehouseId, WarehouseRole.MANAGER);
+      return adjust(ctx.db, { ...input, userId: ctx.user.id });
+    }),
+
+  /**
+   * Undoes a booking with a counter-booking. Managers may reverse anything;
+   * staff their own bookings within the reversal window.
+   */
+  reverse: protectedProcedure
+    .input(reverseInput)
+    .mutation(async ({ ctx, input }) => {
+      const settings = await getSettings(ctx.db);
+      return reverse(
+        ctx.db,
+        { id: input.id, comment: input.comment, userId: ctx.user.id },
+        async (targets) => {
+          for (const target of targets) {
+            const role = await getWarehouseRole(ctx, target.warehouseId);
+            const denial = reversalDenial(
+              {
+                type: target.type,
+                userId: target.userId,
+                createdAt: target.createdAt,
+                reversed: target.reversedBy !== null,
+              },
+              {
+                userId: ctx.user.id,
+                role,
+                windowMinutes: settings.reversalWindowMinutes,
+              },
+            );
+            if (denial === "FORBIDDEN") {
+              throw new TRPCError({ code: "FORBIDDEN" });
+            }
+            if (denial) {
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: INVENTORY_ERRORS[denial],
+              });
+            }
+          }
+        },
+      );
+    }),
+
+  /** Booking journal, newest first, with cursor paging. */
+  journal: protectedProcedure
+    .input(journalInput)
+    .query(async ({ ctx, input }) => {
+      const [rows, roles, settings] = await Promise.all([
+        ctx.db.booking.findMany({
+          where: {
+            ...journalWhere(input),
+            ...(input.cursor && { id: { lt: input.cursor } }),
+          },
+          orderBy: { id: "desc" },
+          take: input.limit + 1,
+          select: journalSelect,
+        }),
+        getWarehouseRoles(ctx),
+        getSettings(ctx.db),
+      ]);
+      const now = new Date();
+      const page = rows.slice(0, input.limit);
+      return {
+        entries: page.map((row) => ({
+          ...row,
+          // a hint for the UI; `reverse` checks again (e.g. both transfer halves)
+          canReverse:
+            reversalDenial(
+              {
+                type: row.type,
+                userId: row.userId,
+                createdAt: row.createdAt,
+                reversed: row.reversedBy !== null,
+              },
+              {
+                userId: ctx.user.id,
+                role: roleIn(roles, row.warehouse.id),
+                windowMinutes: settings.reversalWindowMinutes,
+                now,
+              },
+            ) === null,
+        })),
+        nextCursor:
+          rows.length > input.limit ? (page.at(-1)?.id ?? null) : null,
+      };
+    }),
+
+  /** Key figures and recent bookings of a warehouse for the dashboard. */
+  summary: protectedProcedure
+    .input(z.object({ warehouseId: id }))
+    .query(async ({ ctx, input }) => {
+      const role = await assertWarehouseRole(
+        ctx,
+        input.warehouseId,
+        WarehouseRole.READER,
+      );
+      const where = {
+        warehouseId: input.warehouseId,
+        article: { active: true },
+      };
+      const [inStock, negative, reorder, recent, today] = await Promise.all([
+        ctx.db.stock.count({ where: { ...where, quantity: { gt: 0 } } }),
+        ctx.db.stock.count({ where: { ...where, quantity: { lt: 0 } } }),
+        loadReorderList(ctx.db, input.warehouseId),
+        ctx.db.booking.findMany({
+          where: { warehouseId: input.warehouseId },
+          orderBy: { id: "desc" },
+          take: 8,
+          select: journalSelect,
+        }),
+        ctx.db.booking.groupBy({
+          by: ["type"],
+          where: {
+            warehouseId: input.warehouseId,
+            createdAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+          },
+          _count: { _all: true },
+        }),
+      ]);
+      const countOf = (type: BookingType) =>
+        today.find((row) => row.type === type)?._count._all ?? 0;
+      return {
+        role,
+        canBook: hasWarehouseRole(role, WarehouseRole.STAFF),
+        inStock,
+        negative,
+        belowMinimum: reorder.filter((row) => !row.orderedAt).length,
+        ordered: reorder.filter((row) => row.orderedAt).length,
+        reorder: reorder.filter((row) => !row.orderedAt).slice(0, 6),
+        withdrawalsToday: countOf(BookingType.WITHDRAWAL),
+        receiptsToday: countOf(BookingType.RECEIPT),
+        recent,
+      };
+    }),
+});
