@@ -1,0 +1,25 @@
+{
+  "title": "Anmelden",
+  "userName": "Benutzername",
+  "password": "Passwort",
+  "submit": "Anmelden",
+  "error": "Benutzername oder Passwort ist falsch. Prüfe deine Eingaben und versuche es erneut.",
+  "subtitle": "Melde dich mit deinem Benutzerkonto an.",
+  "showPassword": "Passwort anzeigen",
+  "hidePassword": "Passwort verbergen",
+  "tagline": "Verbrauchsmaterial im Griff – vom Regal bis zur Nachbestellung.",
+  "footnote": "Kabel, Adapter, Toner: Barcode scannen, Menge buchen, und stocca meldet, wenn etwas knapp wird.",
+  "sample": {
+    "title": "Hauptlager",
+    "subtitle": "4 Artikel",
+    "status": "2 knapp",
+    "minimum": "Mindestbestand {count}",
+    "items": {
+      "one": "HDMI-Kabel 2 m",
+      "two": "USB-C-Netzteil 65 W",
+      "three": "Patchkabel Cat6 1 m",
+      "four": "Toner HP 59A"
+    }
+  },
+  "rateLimited": "Zu viele Anmeldeversuche aus diesem Netzwerk. Bitte warte eine Minute und versuche es erneut."
+}

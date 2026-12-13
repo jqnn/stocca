@@ -1,0 +1,201 @@
+{
+  "dashboard": {
+    "title": "Systemübersicht",
+    "description": "Nutzung, Lager und aktuelle Aktivität dieser stocca-Instanz."
+  },
+  "kpi": {
+    "users": "Benutzer",
+    "usersHint": "{count, plural, =0 {Keine neuen Benutzer} one {# neu} other {# neu}} in den letzten 30 Tagen",
+    "activeUsers": "Aktive Benutzer",
+    "activeUsersHint": "In den letzten 7 Tagen angemeldet",
+    "logins": "Anmeldungen (24 h)",
+    "loginsHint": "{count, plural, =0 {Keine Fehlversuche} one {# Fehlversuch} other {# Fehlversuche}}",
+    "warehouses": "Lager",
+    "warehousesHint": "{count, plural, =0 {keine archivierten} one {zzgl. # archiviertes} other {zzgl. # archivierte}}"
+  },
+  "users": {
+    "title": "Benutzer & Anmeldung",
+    "byRole": "Nach Rolle",
+    "authMethods": "Authentifizierungsmethoden",
+    "count": "{count, plural, one {# Benutzer} other {# Benutzer}}",
+    "unencrypted": "unverschlüsselt"
+  },
+  "health": {
+    "title": "Handlungsbedarf",
+    "allGood": "Aktuell gibt es nichts zu tun.",
+    "failedLogins": "{count, plural, one {# fehlgeschlagene Anmeldung} other {# fehlgeschlagene Anmeldungen}} in den letzten 24 Stunden.",
+    "unencrypted": "„{name}“ verbindet sich ohne TLS oder SSL mit dem Verzeichnis.",
+    "singleAdmin": "Es gibt nur einen Administrator. Lege einen zweiten an, damit die Instanz verwaltbar bleibt."
+  },
+  "audit": {
+    "title": "Audit-Log",
+    "description": "Anmeldungen, administrative Änderungen und Lagerverwaltung, neueste zuerst.",
+    "search": "Benutzer, Objekte oder Lager suchen",
+    "category": "Kategorie",
+    "categories": {
+      "all": "Alle",
+      "auth": "Anmeldung",
+      "users": "Benutzer",
+      "warehouses": "Lager",
+      "system": "System",
+      "catalog": "Katalog"
+    },
+    "empty": "Noch keine Einträge. Ereignisse werden ab jetzt protokolliert.",
+    "noMatches": "Keine Einträge passen zum Filter.",
+    "loadMore": "Mehr laden",
+    "someone": "Jemand",
+    "unknown": "unbekannt",
+    "change": "{from} → {to}",
+    "actions": {
+      "LOGIN_SUCCEEDED": "<b>{actor}</b> hat sich angemeldet",
+      "LOGIN_FAILED": "Fehlgeschlagene Anmeldung als <b>{actor}</b>",
+      "USER_CREATED": "<b>{actor}</b> hat den Benutzer <b>{target}</b> angelegt",
+      "USER_PROVISIONED": "<b>{actor}</b> wurde bei der ersten Anmeldung über das Verzeichnis angelegt",
+      "USER_DEACTIVATED": "<b>{actor}</b> hat den Benutzer <b>{target}</b> deaktiviert",
+      "USER_ACTIVATED": "<b>{actor}</b> hat den Benutzer <b>{target}</b> wieder aktiviert",
+      "USER_ROLE_CHANGED": "<b>{actor}</b> hat die Rolle von <b>{target}</b> geändert",
+      "USER_EMAIL_CHANGED": "<b>{actor}</b> hat die E-Mail-Adresse von <b>{target}</b> geändert",
+      "AUTH_METHOD_CREATED": "<b>{actor}</b> hat die Authentifizierungsmethode <b>{target}</b> hinzugefügt",
+      "AUTH_METHOD_DELETED": "<b>{actor}</b> hat die Authentifizierungsmethode <b>{target}</b> gelöscht",
+      "WAREHOUSE_CREATED": "<b>{actor}</b> hat das Lager <b>{target}</b> angelegt",
+      "WAREHOUSE_UPDATED": "<b>{actor}</b> hat das Lager <b>{target}</b> bearbeitet",
+      "WAREHOUSE_ARCHIVED": "<b>{actor}</b> hat das Lager <b>{target}</b> archiviert",
+      "WAREHOUSE_RESTORED": "<b>{actor}</b> hat das Lager <b>{target}</b> wiederhergestellt",
+      "MEMBER_ROLE_CHANGED": "<b>{actor}</b> hat die Lagerrolle von <b>{target}</b> geändert",
+      "SETTINGS_UPDATED": "<b>{actor}</b> hat die Einstellungen geändert",
+      "DIRECTORY_SYNCED": "Verzeichnis-Synchronisation abgeschlossen",
+      "AUDIT_LOG_PRUNED": "Alte Audit-Log-Einträge wurden gelöscht",
+      "ARTICLE_CREATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> angelegt",
+      "ARTICLE_UPDATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> bearbeitet",
+      "ARTICLE_DEACTIVATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> deaktiviert",
+      "ARTICLE_ACTIVATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> wieder aktiviert",
+      "CATEGORY_CREATED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> angelegt",
+      "CATEGORY_UPDATED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> umbenannt",
+      "CATEGORY_DELETED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> gelöscht",
+      "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> hat die E-Mail-Einstellungen geändert"
+    }
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "description": "Instanzweite Einstellungen für Benutzer, Lager, Verzeichnis-Synchronisation, das Audit-Log und die Anfragebegrenzung.",
+    "save": "Änderungen speichern",
+    "discard": "Verwerfen",
+    "saved": "Einstellungen gespeichert",
+    "unsaved": "Es gibt ungespeicherte Änderungen.",
+    "users": {
+      "title": "Benutzer",
+      "description": "Was beim Anlegen eines neuen Benutzerkontos passiert.",
+      "defaultRole": "Standardrolle",
+      "defaultRoleHint": "Vorausgewählt beim Anlegen eines Benutzers und vergeben an Benutzer aus einem Verzeichnis."
+    },
+    "warehouses": {
+      "title": "Lager",
+      "description": "Wer neue Lager anlegen darf.",
+      "creationRole": "Lager anlegen",
+      "creationRoleHint": "Lesen dürfen alle Benutzer jedes Lager. Welche Benutzer in einem Lager buchen oder es verwalten, legen dessen Verwalter fest.",
+      "creationRoles": {
+        "USER": "Alle Benutzer",
+        "OPERATOR": "Operatoren und Administratoren",
+        "ADMINISTRATOR": "Nur Administratoren"
+      }
+    },
+    "directory": {
+      "title": "Verzeichnis-Synchronisation",
+      "description": "Gleicht Benutzer mit deinen LDAP- und Active-Directory-Authentifizierungsmethoden ab.",
+      "autoProvision": "Benutzer bei der ersten Anmeldung anlegen",
+      "autoProvisionHint": "Wer sich mit gültigen Verzeichnis-Zugangsdaten anmeldet, aber noch kein Konto hat, erhält automatisch eines mit der Standardrolle.",
+      "syncEnabled": "Automatisch synchronisieren",
+      "syncEnabledHint": "Liest regelmäßig alle Verzeichniskonten und aktualisiert die Anzeigenamen bestehender Benutzer.",
+      "interval": "Synchronisationsintervall",
+      "intervalHint": "Zwischen {min} und {max} Stunden.",
+      "hours": "Stunden",
+      "importUsers": "Neue Benutzer importieren",
+      "importUsersHint": "Legt auch Konten an, die im Verzeichnis, aber noch nicht in stocca existieren – bei automatischer und manueller Synchronisation. Deaktivierte Active-Directory-Konten werden übersprungen.",
+      "statusTitle": "Letzte Synchronisation",
+      "never": "Die Verzeichnisse wurden noch nicht synchronisiert.",
+      "lastManual": "Manuell gestartet {time}.",
+      "lastScheduled": "Automatisch ausgeführt {time}.",
+      "syncNow": "Jetzt synchronisieren",
+      "syncing": "Synchronisiere…",
+      "syncDone": "Verzeichnis-Synchronisation abgeschlossen",
+      "syncFailed": "{count, plural, one {# Verzeichnis konnte} other {# Verzeichnisse konnten}} nicht synchronisiert werden",
+      "syncRunning": "Es läuft bereits eine Synchronisation.",
+      "noDirectories": "Es ist noch keine LDAP- oder Active-Directory-Methode eingerichtet. Lege eine unter <link>Authentifizierungsmethoden</link> an.",
+      "counts": "{found} gefunden · {created} angelegt · {updated} aktualisiert · {missing} nicht mehr im Verzeichnis · {skipped} übersprungen",
+      "error": "Fehlgeschlagen: {message}",
+      "neverDeletes": "Eine Synchronisation löscht nie Benutzer; Konten, die im Verzeichnis fehlen, werden nur gezählt.",
+      "unsavedHint": "Speichere zuerst deine Änderungen: „Jetzt synchronisieren“ verwendet die gespeicherten Einstellungen."
+    },
+    "audit": {
+      "title": "Audit-Log",
+      "description": "Wie lange Anmeldungen und administrative Änderungen aufbewahrt werden.",
+      "retention": "Aufbewahrung",
+      "retentionHint": "Ältere Einträge werden automatisch gelöscht. 0 bewahrt sie unbegrenzt auf.",
+      "days": "Tage",
+      "oldest": "Ältester Eintrag: {date}",
+      "empty": "Das Audit-Log ist leer.",
+      "lastPrune": "Letzte Bereinigung {time}, {count, plural, =0 {nichts gelöscht} one {# Eintrag gelöscht} other {# Einträge gelöscht}}.",
+      "pruneNow": "Jetzt bereinigen",
+      "pruned": "{count, plural, =0 {Keine Einträge alt genug} one {# Eintrag gelöscht} other {# Einträge gelöscht}}"
+    },
+    "rateLimit": {
+      "title": "Anfragebegrenzung",
+      "description": "Schützt stocca vor Überlastung, wenn ein Client in kurzer Zeit zu viele Anfragen sendet.",
+      "web": "Website",
+      "webHint": "Anfragen pro Minute für jeden angemeldeten Benutzer; Anmeldeversuche und nicht angemeldete Besucher zählen pro IP-Adresse. Kurze Spitzen bis zum Limit sind erlaubt. 0 schaltet die Begrenzung ab, sonst mindestens {min}.",
+      "perMinute": "pro Minute",
+      "perInstance": "Anfragen werden auf jeder Serverinstanz im Speicher gezählt; nach einem Neustart beginnt die Zählung von vorn."
+    },
+    "articles": {
+      "title": "Artikel & Buchungen",
+      "description": "Barcodes neuer Artikel und das Rückgängigmachen von Buchungen.",
+      "prefix": "Barcode-Präfix",
+      "prefixHint": "Anfang des Barcodes neuer Artikel, z. B. {example}. Großbuchstaben, Ziffern und Bindestriche. Bestehende Artikel behalten ihren Barcode.",
+      "reversalWindow": "Storno-Zeitfenster für Mitarbeiter",
+      "reversalWindowHint": "Wie lange Mitarbeiter ihre eigenen Buchungen stornieren dürfen. 0 schaltet es ab. Verwalter können immer stornieren.",
+      "minutes": "Minuten"
+    },
+    "labels": {
+      "title": "Etiketten",
+      "description": "Aufteilung des A4-Etikettenbogens (Standard: Avery Zweckform 3474, 3 × 8 Etiketten à 70 × 37 mm) und Einzeletiketten für Etikettendrucker.",
+      "testSheet": "Testbogen",
+      "testSingle": "Testetikett",
+      "columns": "Spalten",
+      "rows": "Zeilen",
+      "labels": "Etiketten",
+      "width": "Etikettenbreite",
+      "height": "Etikettenhöhe",
+      "marginTop": "Oberer Rand des Bogens",
+      "marginLeft": "Linker Rand des Bogens",
+      "gapX": "Waagerechter Abstand zwischen Etiketten",
+      "gapY": "Senkrechter Abstand zwischen Etiketten",
+      "singleTitle": "Einzeletikett (Etikettendrucker)"
+    },
+    "notifications": {
+      "title": "Benachrichtigungen",
+      "description": "Einmal am Tag bekommen Lagerverwalter mit E-Mail-Adresse eine Liste der Artikel unter Mindestbestand, die noch nicht bestellt sind. An Tagen ohne solche Artikel wird keine Mail verschickt.",
+      "digestTime": "Uhrzeit der täglichen Mail",
+      "digestTimeHint": "Serverzeit (TZ in docker-compose.yml setzen)."
+    }
+  },
+  "mail": {
+    "title": "E-Mail-Server",
+    "description": "SMTP-Server für die tägliche Mindestbestands-Mail.",
+    "enabled": "E-Mails verschicken",
+    "host": "SMTP-Server",
+    "port": "Port",
+    "security": "Verschlüsselung",
+    "none": "Keine",
+    "user": "Benutzername",
+    "userHint": "Leer, wenn der Server keine Anmeldung braucht.",
+    "password": "Passwort",
+    "passwordKeep": "Leer lassen, um das gespeicherte Passwort zu behalten.",
+    "from": "Absender",
+    "test": "Testmail senden",
+    "testPlaceholder": "Empfängeradresse",
+    "sendTest": "Senden",
+    "testSent": "Testmail an {to} verschickt.",
+    "lastDigest": "Letzte tägliche Mail: {date} · {sent} verschickt, {failed} fehlgeschlagen.",
+    "noDigestYet": "Bisher wurde keine tägliche Mail verschickt."
+  }
+}

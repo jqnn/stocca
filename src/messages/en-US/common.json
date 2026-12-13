@@ -1,0 +1,89 @@
+{
+  "create": "Create",
+  "add": "Add",
+  "delete": "Delete",
+  "cancel": "Cancel",
+  "user": "User",
+  "name": "Name",
+  "description": "Description",
+  "type": "Type",
+  "role": "Role",
+  "state": "Status",
+  "creator": "Creator",
+  "createdAt": "Created on",
+  "unknown": "Unknown",
+  "error": "Error",
+  "save": "Save",
+  "roles": {
+    "administrator": "Administrator",
+    "operator": "Operator",
+    "user": "User"
+  },
+  "table": {
+    "no-results": "No results",
+    "actions": "Actions"
+  },
+  "sidebar": {
+    "home": "Overview",
+    "admin": "Administration",
+    "overview": "System overview",
+    "users": "Users",
+    "authMethods": "Authentication methods",
+    "settings": "Settings",
+    "logout": "Log out",
+    "scan": "Scan",
+    "articles": "Articles",
+    "stock": "Stock",
+    "bookings": "Bookings",
+    "reorder": "Reorder list",
+    "warehouses": "Warehouses",
+    "categories": "Categories",
+    "inventory": "Inventory",
+    "organisation": "Organisation"
+  },
+  "mutation": {
+    "loading": {
+      "title": "Loading...",
+      "message": "The item is being edited..."
+    },
+    "success": {
+      "title": "Success",
+      "message": "The item was successfully edited."
+    }
+  },
+  "dialog": {
+    "title": "Are you sure?",
+    "description": "This change cannot be undone."
+  },
+  "loading": "Loading…",
+  "logging-out": "Logging out…",
+  "close": "Close",
+  "warehouseRoles": {
+    "manager": "Manager",
+    "staff": "Staff",
+    "reader": "Reader"
+  },
+  "units": {
+    "PIECE": "pcs",
+    "PACK": "packs",
+    "ROLL": "rolls",
+    "METER": "m"
+  },
+  "unitNames": {
+    "PIECE": "Piece",
+    "PACK": "Pack",
+    "ROLL": "Roll",
+    "METER": "Metre"
+  },
+  "bookingTypes": {
+    "WITHDRAWAL": "Withdrawal",
+    "RECEIPT": "Receipt",
+    "TRANSFER_OUT": "Transfer out",
+    "TRANSFER_IN": "Transfer in",
+    "INITIAL": "Initial stock",
+    "ADJUSTMENT": "Correction",
+    "REVERSAL": "Reversal"
+  },
+  "edit": "Edit",
+  "back": "Back"
+}

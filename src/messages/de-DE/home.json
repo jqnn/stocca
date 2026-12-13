@@ -1,0 +1,14 @@
+{
+  "greeting": "Hallo, {name}",
+  "description": "Bestand, Nachbestellungen und die letzten Buchungen deines Lagers.",
+  "stats": {
+    "inStock": "Artikel auf Lager",
+    "belowMinimum": "Unter Mindestbestand",
+    "ordered": "Bestellt",
+    "negative": "Negativer Bestand",
+    "withdrawalsToday": "Entnahmen heute",
+    "receiptsToday": "Zugänge heute"
+  },
+  "recent": "Letzte Buchungen",
+  "all": "Alle"
+}

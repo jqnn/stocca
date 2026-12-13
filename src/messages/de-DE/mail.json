@@ -1,0 +1,11 @@
+{
+  "digest": {
+    "subject": "{count, plural, one {# Artikel} other {# Artikel}} unter Mindestbestand",
+    "greeting": "Hallo {name},",
+    "intro": "diese Artikel sind unter ihrem Mindestbestand und noch nicht bestellt:",
+    "line": "{quantity} von mindestens {minimum} {unit}",
+    "link": "Nachbestellliste: {url}",
+    "open": "Nachbestellliste öffnen",
+    "footer": "Du bekommst diese E-Mail als Lagerverwalter in stocca. Du kannst sie in deinem Benutzermenü abschalten."
+  }
+}

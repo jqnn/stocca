@@ -1,5 +1,15 @@
-import { postRouter } from "~/server/api/routers/post";
 import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
+import { userRouter } from "~/server/api/routers/user";
+import { authMethodRouter } from "~/server/api/routers/auth-method";
+import { adminRouter } from "~/server/api/routers/admin";
+import { settingsRouter } from "~/server/api/routers/settings";
+import { warehouseRouter } from "~/server/api/routers/warehouse";
+import { categoryRouter } from "~/server/api/routers/category";
+import { articleRouter } from "~/server/api/routers/article";
+import { stockRouter } from "~/server/api/routers/stock";
+import { bookingRouter } from "~/server/api/routers/booking";
+import { mailRouter } from "~/server/api/routers/mail";
+import { profileRouter } from "~/server/api/routers/profile";
 
 /**
  * This is the primary router for your server.
@@ -7,7 +17,17 @@ import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
  * All routers added in /api/routers should be manually added here.
  */
 export const appRouter = createTRPCRouter({
-  post: postRouter,
+  user: userRouter,
+  authMethod: authMethodRouter,
+  admin: adminRouter,
+  settings: settingsRouter,
+  warehouse: warehouseRouter,
+  category: categoryRouter,
+  article: articleRouter,
+  stock: stockRouter,
+  booking: bookingRouter,
+  mail: mailRouter,
+  profile: profileRouter,
 });
 
 // export type definition of API

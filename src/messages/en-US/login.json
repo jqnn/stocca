@@ -1,0 +1,25 @@
+{
+  "title": "Sign In",
+  "userName": "Username",
+  "password": "Password",
+  "submit": "Sign In",
+  "error": "The username or password is incorrect. Please check your entries and try again.",
+  "subtitle": "Sign in with your user account.",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "tagline": "Consumables under control – from the shelf to the reorder.",
+  "footnote": "Cables, adapters, toner: scan the barcode, book the quantity, and stocca tells you when something runs low.",
+  "sample": {
+    "title": "Main store",
+    "subtitle": "4 items",
+    "status": "2 low",
+    "minimum": "Minimum {count}",
+    "items": {
+      "one": "HDMI cable 2 m",
+      "two": "USB-C power supply 65 W",
+      "three": "Patch cable Cat6 1 m",
+      "four": "Toner HP 59A"
+    }
+  },
+  "rateLimited": "Too many sign-in attempts from this network. Please wait a minute and try again."
+}

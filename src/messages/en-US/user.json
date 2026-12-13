@@ -1,0 +1,59 @@
+{
+  "userName": "Username",
+  "displayName": "Display Name",
+  "update": {
+    "role": {
+      "loading": {
+        "title": "Updating",
+        "message": "The user's role is being updated..."
+      },
+      "success": {
+        "title": "Updated",
+        "message": "The user's role has been updated."
+      }
+    }
+  },
+  "admin": {
+    "users": "Accounts that can sign in to stocca.",
+    "newUser": "New user",
+    "authMethods": "How users sign in: locally or through a directory service."
+  },
+  "email": "Email",
+  "editEmail": "Edit email address",
+  "emailUpdated": {
+    "title": "Saved",
+    "message": "The email address has been updated."
+  },
+  "status": {
+    "label": "Status",
+    "active": "Active",
+    "inactive": "Deactivated"
+  },
+  "deactivate": {
+    "action": "Deactivate user",
+    "self": "You cannot deactivate your own account",
+    "dialog": {
+      "title": "Deactivate this user?",
+      "description": "The user is signed out and can no longer sign in. Their bookings stay, and you can reactivate the account at any time."
+    },
+    "loading": {
+      "title": "Deactivating",
+      "message": "The user is being deactivated..."
+    },
+    "success": {
+      "title": "Deactivated",
+      "message": "The user has been deactivated."
+    }
+  },
+  "activate": {
+    "action": "Reactivate user",
+    "loading": {
+      "title": "Reactivating",
+      "message": "The user is being reactivated..."
+    },
+    "success": {
+      "title": "Reactivated",
+      "message": "The user can sign in again."
+    }
+  }
+}

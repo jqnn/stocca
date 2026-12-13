@@ -1,0 +1,66 @@
+{
+  "submitting": "Wird gespeichert...",
+  "required": "erforderlich",
+  "select": {
+    "placeholder": "Option wählen",
+    "loading": "Lädt..."
+  },
+  "yes": "Ja",
+  "no": "Nein",
+  "validation": {
+    "required": "Dieses Feld ist erforderlich.",
+    "tooShort": "Mindestens {min} Zeichen.",
+    "tooLong": "Höchstens {max} Zeichen.",
+    "tooSmall": "Muss mindestens {min} sein.",
+    "tooBig": "Darf höchstens {max} sein.",
+    "notANumber": "Bitte gib eine Zahl ein.",
+    "notAnInteger": "Bitte gib eine ganze Zahl ein.",
+    "invalidFormat": "Das Format ist ungültig.",
+    "invalidOption": "Bitte wähle eine gültige Option.",
+    "invalid": "Der Wert ist ungültig.",
+    "invalidEmail": "Gib eine gültige E-Mail-Adresse ein."
+  },
+  "user": {
+    "title": "Benutzer erstellen",
+    "description": "Erstelle einen neuen Benutzer.",
+    "userName": "Benutzername",
+    "userNameHint": "3–64 Zeichen: Buchstaben, Ziffern, „.“, „_“, „@“ und „-“.",
+    "displayName": "Anzeigename",
+    "role": "Rolle",
+    "rolePlaceholder": "Wähle eine Rolle",
+    "authMethod": "Methode",
+    "authMethodPlaceholder": "Wähle eine Methode",
+    "password": "Passwort",
+    "passwordHint": "8–256 Zeichen.",
+    "exists": "Ein Benutzer mit diesem Benutzernamen existiert bereits.",
+    "email": "E-Mail",
+    "emailHint": "Optional.",
+    "emailTaken": "Ein anderer Benutzer hat bereits diese E-Mail-Adresse."
+  },
+  "authMethod": {
+    "title": "Authentifizierungsmethode erstellen",
+    "description": "Erstelle eine neue Authentifizierungsmethode.",
+    "type": "Typ",
+    "typePlaceholder": "Wähle einen Typ",
+    "name": "Beschreibung",
+    "controller": "Controller",
+    "baseDN": "Basis-DN",
+    "suffix": "Suffix",
+    "userDN": "Benutzer-DN",
+    "uidAttribute": "UID-Attribut",
+    "securityType": "Sicherheitstyp",
+    "securityTypePlaceholder": "Wähle einen Sicherheitstyp",
+    "port": "Port",
+    "userName": "Benutzername",
+    "userNamePlaceholder": "Domänen-Benutzername",
+    "password": "Passwort",
+    "passwordPlaceholder": "Domänen-Passwort",
+    "exists": "Eine Authentifizierungsmethode mit dieser Beschreibung existiert bereits."
+  },
+  "userEmail": {
+    "title": "E-Mail-Adresse bearbeiten",
+    "description": "E-Mail-Adresse von {user}. Leer lassen, um sie zu entfernen.",
+    "email": "E-Mail",
+    "submit": "Speichern"
+  }
+}

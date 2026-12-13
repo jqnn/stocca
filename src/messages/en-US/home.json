@@ -1,0 +1,14 @@
+{
+  "greeting": "Hello, {name}",
+  "description": "Stock, reorders and the latest bookings of your warehouse.",
+  "stats": {
+    "inStock": "Articles in stock",
+    "belowMinimum": "Below minimum",
+    "ordered": "Ordered",
+    "negative": "Negative stock",
+    "withdrawalsToday": "Withdrawals today",
+    "receiptsToday": "Receipts today"
+  },
+  "recent": "Latest bookings",
+  "all": "All"
+}
