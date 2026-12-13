@@ -1,0 +1,4 @@
+{
+  "greeting": "Hello, {name}",
+  "description": "Stock, bookings and reorders of your warehouses will appear here."
+}

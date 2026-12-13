@@ -1,0 +1,16 @@
+{
+  "404": {
+    "message": "This page doesn’t exist or has moved.",
+    "home": "Go to start page",
+    "title": "Page not found"
+  },
+  "unexpected": {
+    "title": "Unexpected Error",
+    "message": "Please try again later or contact an administrator.",
+    "retry": "Try again"
+  },
+  "rateLimited": {
+    "title": "Too many requests",
+    "message": "Please wait a moment and try again."
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "userName": "Benutzername",
+  "displayName": "Anzeigename",
+  "update": {
+    "role": {
+      "loading": {
+        "title": "Aktualiseren",
+        "message": "Die Rolle des Benutzers wird aktualisiert..."
+      },
+      "success": {
+        "title": "Aktualisiert",
+        "message": "Die Rolle des Benutzers wurde aktualisiert."
+      }
+    }
+  },
+  "admin": {
+    "users": "Konten, die sich bei stocca anmelden können.",
+    "newUser": "Neuer Benutzer",
+    "authMethods": "Wie sich Benutzer anmelden: lokal oder über einen Verzeichnisdienst."
+  },
+  "email": "E-Mail",
+  "editEmail": "E-Mail-Adresse bearbeiten",
+  "emailUpdated": {
+    "title": "Gespeichert",
+    "message": "Die E-Mail-Adresse wurde aktualisiert."
+  },
+  "status": {
+    "label": "Status",
+    "active": "Aktiv",
+    "inactive": "Deaktiviert"
+  },
+  "deactivate": {
+    "action": "Benutzer deaktivieren",
+    "self": "Du kannst dein eigenes Konto nicht deaktivieren",
+    "dialog": {
+      "title": "Benutzer deaktivieren?",
+      "description": "Der Benutzer wird abgemeldet und kann sich nicht mehr anmelden. Seine Buchungen bleiben erhalten, und du kannst das Konto jederzeit wieder aktivieren."
+    },
+    "loading": {
+      "title": "Wird deaktiviert",
+      "message": "Der Benutzer wird deaktiviert..."
+    },
+    "success": {
+      "title": "Deaktiviert",
+      "message": "Der Benutzer wurde deaktiviert."
+    }
+  },
+  "activate": {
+    "action": "Benutzer wieder aktivieren",
+    "loading": {
+      "title": "Wird aktiviert",
+      "message": "Der Benutzer wird wieder aktiviert..."
+    },
+    "success": {
+      "title": "Aktiviert",
+      "message": "Der Benutzer kann sich wieder anmelden."
+    }
+  }
+}

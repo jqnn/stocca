@@ -7,12 +7,20 @@
  * need to use are documented accordingly near the end.
  */
 
+import { Role, WarehouseRole } from "@prisma/client";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
 
-import { auth } from "~/server/better-auth";
+import { auth, type Session } from "~/server/auth";
+import { getClientIpFromHeaders } from "~/server/auth/rate-limit";
 import { db } from "~/server/db";
+import { RATE_LIMITED_MESSAGE } from "~/lib/rate-limit";
+import {
+  consumeRateLimit,
+  ipClient,
+  type RateLimitResult,
+} from "~/server/rate-limit";
 
 /**
  * 1. CONTEXT
@@ -26,16 +34,39 @@ import { db } from "~/server/db";
  *
  * @see https://trpc.io/docs/server/context
  */
-export const createTRPCContext = async (opts: { headers: Headers }) => {
-  const session = await auth.api.getSession({
-    headers: opts.headers,
-  });
+export const createTRPCContext = async (opts: {
+  headers: Headers;
+}): Promise<{
+  db: typeof db;
+  session: Session | null;
+  headers: Headers;
+  /**
+   * Website rate limit of this request; procedures fail with
+   * TOO_MANY_REQUESTS when it is exceeded. Unset for contexts built by hand
+   * (tests), which are not limited.
+   */
+  rateLimit?: RateLimitResult;
+}> => {
+  const session = await auth();
+
+  // Counted once per HTTP request (a batch of procedures) or page render.
+  const rateLimit = await consumeRateLimit(
+    db,
+    "web",
+    session
+      ? `user:${session.user.id}`
+      : ipClient(getClientIpFromHeaders(opts.headers)),
+  );
+
   return {
     db,
     session,
+    rateLimit,
     ...opts,
   };
 };
+
+export type TRPCContext = Awaited<ReturnType<typeof createTRPCContext>>;
 
 /**
  * 2. INITIALIZATION
@@ -45,6 +76,8 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
  * errors on the backend.
  */
 const t = initTRPC.context<typeof createTRPCContext>().create({
+  // only add the artificial dev delay in `next dev`, not in tests
+  isDev: process.env.NODE_ENV === "development",
   transformer: superjson,
   errorFormatter({ shape, error }) {
     return {
@@ -102,6 +135,17 @@ const timingMiddleware = t.middleware(async ({ next, path }) => {
   return result;
 });
 
+/** Rejects requests above the website rate limit (see `createTRPCContext`). */
+const rateLimitMiddleware = t.middleware(({ ctx, next }) => {
+  if (ctx.rateLimit && !ctx.rateLimit.allowed) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: RATE_LIMITED_MESSAGE,
+    });
+  }
+  return next();
+});
+
 /**
  * Public (unauthenticated) procedure
  *
@@ -109,26 +153,137 @@ const timingMiddleware = t.middleware(async ({ next, path }) => {
  * guarantee that a user querying is authorized, but you can still access user session data if they
  * are logged in.
  */
-export const publicProcedure = t.procedure.use(timingMiddleware);
+export const publicProcedure = t.procedure
+  .use(rateLimitMiddleware)
+  .use(timingMiddleware);
 
 /**
  * Protected (authenticated) procedure
  *
  * If you want a query or mutation to ONLY be accessible to logged in users, use this. It verifies
- * the session is valid and guarantees `ctx.session.user` is not null.
+ * the session is valid, re-loads the user from the database (so a demoted or deactivated user
+ * loses access immediately) and exposes `ctx.user = { id, role }`.
  *
  * @see https://trpc.io/docs/procedures
  */
 export const protectedProcedure = t.procedure
+  .use(rateLimitMiddleware)
   .use(timingMiddleware)
-  .use(({ ctx, next }) => {
+  .use(async ({ ctx, next }) => {
     if (!ctx.session?.user) {
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }
+
+    const userId = Number(ctx.session.user.id);
+    if (!Number.isInteger(userId)) {
+      throw new TRPCError({ code: "UNAUTHORIZED" });
+    }
+
+    const user = await ctx.db.user.findUnique({
+      where: { id: userId, active: true },
+      select: { id: true, role: true },
+    });
+    if (!user) {
+      throw new TRPCError({ code: "UNAUTHORIZED" });
+    }
+
     return next({
       ctx: {
         // infers the `session` as non-nullable
         session: { ...ctx.session, user: ctx.session.user },
+        user,
       },
     });
   });
+
+/**
+ * Admin procedure
+ *
+ * Only accessible to users with the global role ADMINISTRATOR.
+ */
+export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (ctx.user.role !== Role.ADMINISTRATOR) {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
+  return next();
+});
+
+/**
+ * 4. AUTHORIZATION HELPERS
+ *
+ * Warehouse-scoped authorization. Every user is at least READER in every
+ * warehouse; `WarehouseMember` rows only hold promotions to STAFF or MANAGER.
+ * Global administrators are MANAGER everywhere, so no warehouse can end up
+ * without anyone able to manage it.
+ */
+
+type AuthzCtx = {
+  db: typeof db;
+  user: { id: number; role: Role };
+};
+
+const WAREHOUSE_ROLE_RANK: Record<WarehouseRole, number> = {
+  READER: 0,
+  STAFF: 1,
+  MANAGER: 2,
+};
+
+export function hasWarehouseRole(role: WarehouseRole, minRole: WarehouseRole) {
+  return WAREHOUSE_ROLE_RANK[role] >= WAREHOUSE_ROLE_RANK[minRole];
+}
+
+/** The role stored for `userId` in the warehouse, or READER without a row. */
+export async function getMemberRole(
+  database: typeof db,
+  userId: number,
+  warehouseId: number,
+): Promise<WarehouseRole> {
+  const member = await database.warehouseMember.findUnique({
+    where: { userId_warehouseId: { userId, warehouseId } },
+    select: { role: true },
+  });
+  return member?.role ?? WarehouseRole.READER;
+}
+
+/**
+ * The caller's effective role in the warehouse: MANAGER for administrators,
+ * else the stored role or READER. Throws NOT_FOUND if the warehouse does not
+ * exist.
+ */
+export async function getWarehouseRole(
+  ctx: AuthzCtx,
+  warehouseId: number,
+): Promise<WarehouseRole> {
+  const warehouse = await ctx.db.warehouse.findUnique({
+    where: { id: warehouseId },
+    select: { id: true },
+  });
+  if (!warehouse) throw new TRPCError({ code: "NOT_FOUND" });
+  if (ctx.user.role === Role.ADMINISTRATOR) return WarehouseRole.MANAGER;
+  return getMemberRole(ctx.db, ctx.user.id, warehouseId);
+}
+
+/**
+ * Throws FORBIDDEN unless the caller has at least `minRole` in the
+ * warehouse. Returns the caller's effective role.
+ */
+export async function assertWarehouseRole(
+  ctx: AuthzCtx,
+  warehouseId: number,
+  minRole: WarehouseRole,
+) {
+  const role = await getWarehouseRole(ctx, warehouseId);
+  if (!hasWarehouseRole(role, minRole)) {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
+  return role;
+}
+
+/**
+ * Fields of a user that are safe to expose to other users.
+ */
+export const publicUserSelect = {
+  id: true,
+  userName: true,
+  displayName: true,
+} as const;

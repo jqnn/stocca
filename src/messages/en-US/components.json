@@ -1,0 +1,28 @@
+{
+  "search": {
+    "placeholder": "Search...",
+    "results": "{count, plural, =0 {No results} one {# result} other {# results}} available."
+  },
+  "tableActions": {
+    "edit": "Edit",
+    "delete": "Delete"
+  },
+  "navigation": {
+    "home": "stocca – to the overview"
+  },
+  "list": {
+    "open": "Open",
+    "all": "All",
+    "scope": "Show",
+    "noMatches": {
+      "title": "No matches",
+      "description": "Nothing matches “{query}”. Check the spelling or try another term."
+    }
+  },
+  "userMenu": {
+    "theme": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Match system"
+  }
+}

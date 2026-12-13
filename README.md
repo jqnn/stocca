@@ -1,29 +1,77 @@
-# Create T3 App
+# stocca
 
-This is a [T3 Stack](https://create.t3.gg/) project bootstrapped with `create-t3-app`.
+## 🇩🇪 | Deutsch
 
-## What's next? How do I make an app with this?
+### 🛠️ Einführung
 
-We try to keep this project as simple as possible, so you can start with just the scaffolding we set up for you, and add additional things later when they become necessary.
+**stocca** ist ein Lagersystem für das Verbrauchsmaterial einer IT-Abteilung: Kabel, Adapter, Mäuse, Toner und Ähnliches. Bestände werden pro Artikel und Lager geführt und per Barcode gebucht, mit Handscanner oder Handykamera.
 
-If you are not familiar with the different technologies used in this project, please refer to the respective docs. If you still are in the wind, please join our [Discord](https://t3.gg/discord) and ask for help.
+Die fachliche Spezifikation steht in [`docs/SPEC.md`](docs/SPEC.md).
 
-- [Next.js](https://nextjs.org)
-- [NextAuth.js](https://next-auth.js.org)
-- [Prisma](https://prisma.io)
-- [Drizzle](https://orm.drizzle.team)
-- [Tailwind CSS](https://tailwindcss.com)
-- [tRPC](https://trpc.io)
+### ⚙️ Installation
 
-## Learn More
+```bash
+git clone https://github.com/jqnn/stocca
+cd stocca
+npm install
+cp .env.example .env   # AUTH_SECRET, DATABASE_URL und ADMIN_PASSWORD setzen
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
 
-To learn more about the [T3 Stack](https://create.t3.gg/), take a look at the following resources:
+#### 🧾 Umgebungsvariablen
 
-- [Documentation](https://create.t3.gg/)
-- [Learn the T3 Stack](https://create.t3.gg/en/faq#what-learning-resources-are-currently-available) — Check out these awesome tutorials
+| **Variable**       | **Pflicht**  | Beschreibung                                                                                                   | Beispiel                                   |
+|--------------------|:------------:|----------------------------------------------------------------------------------------------------------------|--------------------------------------------|
+| `AUTH_SECRET`      |      ✅      | Schlüssel zum Signieren der Session-Cookies. Erzeugen mit `openssl rand -base64 32`.                            | `kq7…` (zufällig, 32+ Bytes)               |
+| `DATABASE_URL`     |      ✅      | Verbindung zur MySQL/MariaDB-Datenbank (Sonderzeichen im Passwort URL-kodieren).                               | `mysql://user:passwort@host:port/stocca`   |
+| `AUTH_URL`         |      ❌      | Öffentliche Basis-URL von stocca. In Produktion empfohlen.                                                      | `https://stocca.example.com`               |
+| `AUTH_TRUST_HOST`  |      ❌      | `X-Forwarded-*`-Headern eines Reverse Proxys vertrauen.                                                         | `true`                                     |
+| `ADMIN_PASSWORD`   |      ❌      | Passwort des Kontos `admin`. Beim ersten Start nötig, um es anzulegen; wenn gesetzt, bei jedem Start zurückgesetzt. | `sehr_sicheres_passwort`               |
+| `MARIADB_PASSWORD` | ✅ (Compose) | Nur für `docker-compose.yml`: Passwort des MariaDB-Benutzers, daraus wird `DATABASE_URL` gebaut.               | Ausgabe von `openssl rand -hex 24`         |
 
-You can check out the [create-t3-app GitHub repository](https://github.com/t3-oss/create-t3-app) — your feedback and contributions are welcome!
+#### 🗄️ Datenbankschema & Migrationen
 
-## How do I deploy this?
+| Befehl                | Zweck                                                                                       |
+|-----------------------|---------------------------------------------------------------------------------------------|
+| `npm run db:migrate`  | Ausstehende Migrationen anwenden (`prisma migrate deploy`). Für Produktion geeignet.        |
+| `npm run db:generate` | Nach einer Änderung an `prisma/schema.prisma` eine neue Migration erzeugen. Nur Entwicklung. |
+| `npm run db:seed`     | Lokale Anmeldemethode und Konto `admin` anlegen.                                            |
 
-Follow our deployment guides for [Vercel](https://create.t3.gg/en/deployment/vercel), [Netlify](https://create.t3.gg/en/deployment/netlify) and [Docker](https://create.t3.gg/en/deployment/docker) for more information.
+#### 🐳 Docker
+
+```bash
+cp .env.example .env   # AUTH_SECRET, MARIADB_PASSWORD, ADMIN_PASSWORD (und AUTH_URL) setzen
+docker compose up -d
+```
+
+Bei jedem Start wendet der Container ausstehende Migrationen an, führt den Seed aus und startet dann `node server.js`. Mit `SKIP_MIGRATIONS=true` bzw. `SKIP_SEED=true` lässt sich ein Schritt überspringen.
+
+> **HTTPS ist Pflicht für das Scannen mit dem Handy.** Browser geben die Kamera nur in einem sicheren Kontext frei. Betreibe stocca deshalb hinter einem Reverse Proxy mit HTTPS. Der Proxy muss außerdem `X-Forwarded-For` / `X-Real-IP` überschreiben, weil die Anmelde- und Anfragebegrenzung die Client-IP daraus liest.
+
+---
+
+## 🇬🇧 | English
+
+### 🛠️ Introduction
+
+**stocca** is an inventory system for an IT department's consumables: cables, adapters, mice, toner and the like. Stock is kept per item and warehouse and booked by barcode, with a hand scanner or a phone camera.
+
+The functional specification (in German) is in [`docs/SPEC.md`](docs/SPEC.md).
+
+### ⚙️ Installation
+
+```bash
+git clone https://github.com/jqnn/stocca
+cd stocca
+npm install
+cp .env.example .env   # set AUTH_SECRET, DATABASE_URL and ADMIN_PASSWORD
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+The environment variables, database commands and Docker setup are the same as in the German section above. `.env.example` describes every variable.
+
+> **Phone scanning needs HTTPS.** Browsers only allow camera access in a secure context, so run stocca behind a reverse proxy with HTTPS. The proxy must also overwrite `X-Forwarded-For` / `X-Real-IP`, because the login and request limits read the client IP from them.

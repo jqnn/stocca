@@ -1,89 +1,155 @@
-// Prisma schema for Better Auth
-// learn more: https://better-auth.com/docs/concepts/database
-
 generator client {
   provider = "prisma-client-js"
-  output   = "../generated/prisma"
 }
 
-// NOTE: When using mysql or sqlserver, uncomment the //@db.Text annotations in model Account below
-// Further reading:
-// https://www.prisma.io/docs/reference/api-reference/prisma-schema-reference#string
-
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
-model Post {
-  id        String   @id @default(cuid())
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  createdBy   User   @relation(fields: [createdById], references: [id])
-  createdById String
-
-  @@index([name])
-}
-
 model User {
-  id            String    @id
-  name          String //@db.Text
-  email         String
-  emailVerified Boolean   @default(false)
-  image         String? //@db.Text
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @default(now()) @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  posts         Post[]
-
-  @@unique([email])
-  @@map("user")
+  id               Int               @id @default(autoincrement())
+  userName         String            @unique
+  displayName      String?
+  password         String?
+  authMethodId     Int
+  authMethod       AuthMethod        @relation(fields: [authMethodId], references: [id], onDelete: Restrict)
+  role             Role              @default(USER)
+  /// Deactivated users cannot sign in. Users are never deleted, so their
+  /// history (bookings, audit log) stays.
+  active           Boolean           @default(true)
+  /// Better Auth's standard user columns. Users sign in with their user name,
+  /// so `email` is optional: admins set it for local users, LDAP/AD users get
+  /// the directory's `mail` (see src/server/directory-sync.ts). Only admins and
+  /// the directory set it, so it counts as verified.
+  email            String?           @unique
+  emailVerified    Boolean           @default(true)
+  /// Required by Better Auth's user model; stocca has no profile pictures.
+  image            String?           @db.Text
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @default(now()) @updatedAt
+  AuditLog         AuditLog[]
+  Session          Session[]
+  WarehouseMember  WarehouseMember[]
+  WarehouseCreated Warehouse[]
 }
 
+/// Sign-in session, managed by Better Auth (see src/server/auth). The session
+/// cookie carries `token`; signing out or deactivating the user removes the row.
 model Session {
-  id        String   @id
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
-  token     String
+  ipAddress String?
+  userAgent String?  @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  ipAddress String? //@db.Text
-  userAgent String? //@db.Text
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([token])
-  @@map("session")
+  @@index([userId])
+  @@index([expiresAt])
 }
 
-model Account {
-  id                    String    @id
-  accountId             String //@db.Text
-  providerId            String //@db.Text
-  userId                String
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken           String? //@db.Text
-  refreshToken          String? //@db.Text
-  idToken               String? //@db.Text
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
-  scope                 String? //@db.Text
-  password              String? //@db.Text
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
-
-  @@map("account")
+model AuthMethod {
+  id            Int            @id @default(autoincrement())
+  type          AuthMethodType @default(LOCAL)
+  description   String         @unique
+  controllers   String?
+  baseDN        String?
+  securityType  SecurityType?  @default(NONE)
+  port          Int?           @default(389)
+  userName      String?
+  password      String?
+  usersDN       String?
+  uidAttribute  String?
+  accountSuffix String?
+  User          User[]
 }
 
-model Verification {
-  id         String   @id
-  identifier String //@db.Text
-  value      String //@db.Text
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @default(now()) @updatedAt
+/// A storage location (e.g. main store, branch office, server room). Every
+/// user can read every warehouse; `WarehouseMember` only holds promotions.
+/// Warehouses are archived instead of deleted, so their history stays.
+model Warehouse {
+  id          Int               @id @default(autoincrement())
+  name        String            @unique
+  description String?           @db.Text
+  archived    Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @default(now()) @updatedAt
+  createdById Int?
+  createdBy   User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  members     WarehouseMember[]
+}
 
-  @@map("verification")
+/// A user's role in a warehouse above the implicit READER (see
+/// `getWarehouseRole` in src/server/api/trpc.ts).
+model WarehouseMember {
+  userId      Int
+  warehouseId Int
+  role        WarehouseRole
+  createdAt   DateTime      @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@id([userId, warehouseId])
+  @@index([warehouseId])
+}
+
+model AuditLog {
+  id            Int      @id @default(autoincrement())
+  createdAt     DateTime @default(now())
+  /// One of AUDIT_ACTIONS in src/server/audit.ts.
+  action        String   @db.VarChar(64)
+  actorId       Int?
+  actor         User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName     String?
+  targetId      Int?
+  targetName    String?
+  /// Warehouse the event belongs to. No foreign key: entries stay readable on
+  /// their own.
+  warehouseId   Int?
+  warehouseName String?
+  details       Json?
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([warehouseId, createdAt])
+}
+
+/// Instance-wide settings managed in the admin area, one row per key. Values
+/// are validated against settingsSchema in src/lib/settings.ts; unknown or
+/// invalid values fall back to their defaults. Keys starting with "state."
+/// hold internal bookkeeping (e.g. the last directory sync) and are not
+/// editable.
+model Setting {
+  key       String   @id @db.VarChar(64)
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+enum Role {
+  ADMINISTRATOR
+  OPERATOR
+  USER
+}
+
+/// READER is implicit for every user and never stored.
+enum WarehouseRole {
+  MANAGER
+  STAFF
+  READER
+}
+
+enum AuthMethodType {
+  LOCAL
+  AD
+  LDAP
+}
+
+enum SecurityType {
+  NONE
+  TLS
+  SSL
 }

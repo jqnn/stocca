@@ -1,0 +1,57 @@
+{
+  "create": "Erstellen",
+  "add": "Hinzufügen",
+  "delete": "Löschen",
+  "cancel": "Abbrechen",
+  "user": "Benutzer",
+  "name": "Name",
+  "description": "Beschreibung",
+  "type": "Typ",
+  "role": "Rolle",
+  "state": "Status",
+  "creator": "Ersteller",
+  "createdAt": "Erstellt am",
+  "unknown": "Unbekannt",
+  "error": "Fehler",
+  "save": "Speichern",
+  "roles": {
+    "administrator": "Administrator",
+    "operator": "Operator",
+    "user": "Benutzer"
+  },
+  "table": {
+    "no-results": "Keine Ergebnisse",
+    "actions": "Aktionen"
+  },
+  "sidebar": {
+    "home": "Übersicht",
+    "admin": "Administration",
+    "overview": "Systemübersicht",
+    "users": "Benutzer",
+    "authMethods": "Authentifizierungsmethoden",
+    "settings": "Einstellungen",
+    "logout": "Abmelden"
+  },
+  "mutation": {
+    "loading": {
+      "title": "Lädt...",
+      "message": "Das Element wird bearbeitet..."
+    },
+    "success": {
+      "title": "Erfolgreich",
+      "message": "Das Element wurde erfolgreich bearbeitet."
+    }
+  },
+  "dialog": {
+    "title": "Bist du dir sicher?",
+    "description": "Diese Änderung kann nicht rückgängig gemacht werden."
+  },
+  "loading": "Wird geladen…",
+  "logging-out": "Abmeldung läuft…",
+  "close": "Schließen",
+  "warehouseRoles": {
+    "manager": "Verwalter",
+    "staff": "Mitarbeiter",
+    "reader": "Leser"
+  }
+}
