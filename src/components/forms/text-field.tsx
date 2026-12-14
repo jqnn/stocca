@@ -15,6 +15,8 @@ export interface TextFieldProps<
   type?: "text" | "email" | "password" | "url" | "search" | "tel";
   autoComplete?: React.HTMLInputAutoCompleteAttribute;
   maxLength?: number;
+  /** Shows the value without letting it change; unlike `disabled`, it is still submitted. */
+  readOnly?: boolean;
 }
 
 /** Single-line text input bound to a string form value. */
@@ -33,6 +35,7 @@ export function TextField<
   type = "text",
   autoComplete,
   maxLength,
+  readOnly,
 }: TextFieldProps<TInput, TOutput, TName>) {
   return (
     <FormField
@@ -49,6 +52,7 @@ export function TextField<
               placeholder={placeholder}
               autoComplete={autoComplete}
               maxLength={maxLength}
+              readOnly={readOnly}
               aria-required={required ? true : undefined}
             />
           </FormControl>

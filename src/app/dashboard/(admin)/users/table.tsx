@@ -14,6 +14,7 @@ import { textColumn, dataColumn } from "~/components/table/table";
 import { Button } from "~/components/ui/button";
 import { beautifyRole, cn, showErrorToast, showToast } from "~/lib/utils";
 import { isEnumValue } from "~/lib/enum";
+import { isDemoRestrictedError } from "~/lib/demo";
 import Spinner from "~/components/ui/spinner";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -29,11 +30,14 @@ type UserRow = RouterOutputs["user"]["findAll"][number];
 export default function UsersTable({
   currentUserId,
   protectedUserNames,
+  emailLockedUserNames,
 }: {
   /** The signed-in admin, who cannot deactivate their own account. */
   currentUserId: number;
   /** Accounts whose role cannot be changed and that cannot be deactivated. */
   protectedUserNames: string[];
+  /** Accounts whose email address cannot be changed (the demo accounts). */
+  emailLockedUserNames: string[];
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -62,8 +66,11 @@ export default function UsersTable({
         t("user.update.role.success.message"),
       );
     },
-    onError: () => {
-      showErrorToast(t);
+    onError: (error) => {
+      showErrorToast(
+        t,
+        isDemoRestrictedError(error) ? "demo.restricted" : undefined,
+      );
       void utils.user.findAll.invalidate();
     },
   });
@@ -95,8 +102,11 @@ export default function UsersTable({
               t("user.activate.success.message"),
             );
           },
-          onError: () => {
-            showErrorToast(t);
+          onError: (error) => {
+            showErrorToast(
+              t,
+              isDemoRestrictedError(error) ? "demo.restricted" : undefined,
+            );
           },
         },
       );
@@ -191,6 +201,7 @@ export default function UsersTable({
                   size="icon"
                   aria-label={editLabel}
                   title={editLabel}
+                  disabled={emailLockedUserNames.includes(user.userName)}
                   onClick={() => setEditId(user.id)}
                 >
                   <IconEdit aria-hidden="true" />
@@ -222,7 +233,15 @@ export default function UsersTable({
         },
       },
     ],
-    [t, format, updateRole, activate, currentUserId, protectedUserNames],
+    [
+      t,
+      format,
+      updateRole,
+      activate,
+      currentUserId,
+      protectedUserNames,
+      emailLockedUserNames,
+    ],
   );
 
   if (status !== "success") {

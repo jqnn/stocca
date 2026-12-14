@@ -1,7 +1,9 @@
 /**
- * Database seed, run on every container start (`prisma/seed.ts`): creates
- * the local auth method and the `admin` account (and resets its password to
- * ADMIN_PASSWORD when that is set).
+ * Database seed, run on every container start (`prisma/seed.ts`).
+ *
+ * - Regular instances: creates the local auth method and the `admin` account
+ *   (and resets its password to ADMIN_PASSWORD when that is set).
+ * - Demo instances (DEMO=true): replaces everything with the demo data set.
  *
  * Uses relative imports only and nothing that needs the Next.js runtime: it
  * is bundled into the standalone `dist/seed.mjs`.
@@ -9,13 +11,25 @@
 import type { PrismaClient } from "@prisma/client";
 import { hash } from "@node-rs/argon2";
 import { ARGON2_OPTIONS } from "./auth/argon2-options";
-
-/** User name of the built-in administrator account. */
-export const ADMIN_USER_NAME = "admin";
+import { ADMIN_USER_NAME, parseDemoConfig } from "./demo/config";
+import { resetDemoDatabase } from "./demo/reset";
 
 type EnvSource = Record<string, string | undefined>;
 
 export async function seedDatabase(prisma: PrismaClient, env: EnvSource) {
+  const demo = parseDemoConfig(env);
+  if (demo.enabled) {
+    console.log(
+      `[SEED] Demo mode: resetting all data (locale ${demo.locale}).`,
+    );
+    await resetDemoDatabase(prisma, {
+      locale: demo.locale,
+      adminPassword: env.ADMIN_PASSWORD,
+      demoPassword: env.DEMO_PASSWORD,
+    });
+    return;
+  }
+
   console.log("[SEED] Starting seeding...");
   let local = await prisma.authMethod.findFirst({
     where: { description: "local" },

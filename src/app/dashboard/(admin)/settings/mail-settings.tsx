@@ -22,6 +22,7 @@ import { Panel, Section } from "~/app/dashboard/(admin)/overview/section";
 import { showInventoryError } from "~/components/inventory/errors";
 import { showToast } from "~/lib/utils";
 import { VARCHAR_MAX } from "~/lib/validators/limits";
+import { useDemo } from "~/context/DemoProvider";
 
 type MailData = RouterOutputs["mail"]["get"];
 
@@ -62,6 +63,8 @@ function LoadedMailSettings({ data }: { data: MailData }) {
   const utils = api.useUtils();
   const errorMap = React.useMemo(() => createZodErrorMap(t), [t]);
   const [testTo, setTestTo] = React.useState("");
+  // the server sends no mail on demo instances
+  const demo = useDemo() !== null;
 
   const defaults = { ...data.config, password: "" };
   const form = useForm<
@@ -102,10 +105,15 @@ function LoadedMailSettings({ data }: { data: MailData }) {
       title={t("admin.mail.title")}
       description={t("admin.mail.description")}
     >
+      {demo && (
+        <p className="text-muted-foreground px-1 text-sm">{t("demo.mail")}</p>
+      )}
+
       <Form {...form}>
         {/* not a <form>: this section sits inside the main settings form */}
-        <div
-          className="flex flex-col gap-4"
+        <fieldset
+          disabled={demo}
+          className="flex min-w-0 flex-col gap-4 disabled:opacity-60"
           onKeyDown={(event) => {
             if (
               event.key === "Enter" &&
@@ -207,7 +215,7 @@ function LoadedMailSettings({ data }: { data: MailData }) {
               </Button>
             </div>
           </Panel>
-        </div>
+        </fieldset>
       </Form>
 
       <Panel className="flex flex-col gap-3">
@@ -222,12 +230,15 @@ function LoadedMailSettings({ data }: { data: MailData }) {
               onChange={(event) => setTestTo(event.target.value)}
               placeholder={t("admin.mail.testPlaceholder")}
               aria-label={t("admin.mail.test")}
+              disabled={demo}
               className="sm:max-w-xs"
             />
             <Button
               type="button"
               variant="outline"
-              disabled={!testTo.includes("@") || sendTest.isPending || isDirty}
+              disabled={
+                demo || !testTo.includes("@") || sendTest.isPending || isDirty
+              }
               onClick={() => sendTest.mutate({ to: testTo })}
             >
               {sendTest.isPending ? (

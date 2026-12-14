@@ -51,6 +51,10 @@ bun run dev
 | `AUTH_URL`         |      ❌      | Öffentliche Basis-URL von stocca. In Produktion empfohlen.                                                      | `https://stocca.example.com`               |
 | `AUTH_TRUST_HOST`  |      ❌      | `X-Forwarded-*`-Headern eines Reverse Proxys vertrauen.                                                         | `true`                                     |
 | `ADMIN_PASSWORD`   |      ❌      | Passwort des Kontos `admin`. Beim ersten Start nötig, um es anzulegen; wenn gesetzt, bei jedem Start zurückgesetzt. | `sehr_sicheres_passwort`               |
+| `DEMO`             |      ❌      | Demo-Modus. ⚠️ `true` **ersetzt bei jedem Start und jedem Reset alle Daten durch Beispieldaten** – nur für öffentliche Demos! Siehe „Demo-Modus“ unten. | `false` |
+| `DEMO_PASSWORD`    |      ❌      | Passwort des Kontos `demo` (nur mit `DEMO=true`).                                                               | `demo1234`                                 |
+| `DEMO_RESET_INTERVAL` |   ❌      | Minuten zwischen zwei automatischen Resets der Demodaten (nur mit `DEMO=true`, `0` = nur beim Start).           | `60`                                       |
+| `DEMO_LOCALE`      |      ❌      | Sprache der Beispieldaten: `en-US` oder `de-DE` (nur mit `DEMO=true`).                                          | `de-DE`                                    |
 | `TZ`               |      ❌      | Zeitzone des Servers. Gilt für die Uhrzeit der täglichen E-Mail, Journaldaten und CSV-Exporte. Compose-Standard: `Europe/Berlin`. | `Europe/Berlin` |
 | `NODE_EXTRA_CA_CERTS` |   ❌      | PEM-Datei mit zusätzlichen Stammzertifikaten, z. B. wenn der SMTP-Server ein Zertifikat einer internen CA nutzt. | `/certs/internal-ca.pem` |
 | `MARIADB_PASSWORD` | ✅ (Compose) | Nur für `docker-compose.yml`: Passwort des MariaDB-Benutzers, daraus wird `DATABASE_URL` gebaut.               | Ausgabe von `openssl rand -hex 24`         |
@@ -61,7 +65,7 @@ bun run dev
 |-----------------------|---------------------------------------------------------------------------------------------|
 | `bun run db:migrate`  | Ausstehende Migrationen anwenden (`prisma migrate deploy`). Für Produktion geeignet.        |
 | `bun run db:generate` | Nach einer Änderung an `prisma/schema.prisma` eine neue Migration erzeugen. Nur Entwicklung. |
-| `bun run db:seed`     | Lokale Anmeldemethode und Konto `admin` anlegen.                                            |
+| `bun run db:seed`     | Lokale Anmeldemethode und Konto `admin` anlegen (mit `DEMO=true`: Demodaten zurücksetzen).  |
 
 #### 🐳 Docker
 
@@ -75,6 +79,20 @@ Bei jedem Start wendet der Container ausstehende Migrationen an, führt den Seed
 Die tägliche E-Mail verschickt der laufende Server selbst; ein Cronjob ist nicht nötig.
 
 > **HTTPS ist Pflicht für das Scannen mit dem Handy.** Browser geben die Kamera nur in einem sicheren Kontext frei. Betreibe stocca deshalb hinter einem Reverse Proxy mit HTTPS. Der Proxy muss außerdem `X-Forwarded-For` / `X-Real-IP` überschreiben, weil die Anmelde- und Anfragebegrenzung die Client-IP daraus liest.
+
+#### 🧪 Demo-Modus
+
+Mit `DEMO=true` läuft stocca als öffentliche Demo:
+
+- **Beispieldaten:** eine IT-Abteilung mit drei Lagern (plus einem archivierten), Kategorien, IT-Verbrauchsmaterial und einigen Wochen Buchungen (Entnahmen, Wareneingänge, Umbuchungen, eine Inventurkorrektur und ein Storno). Einige Bestände liegen unter dem Mindestbestand, zum Teil schon nachbestellt. Dazu die Konten `admin`, `demo` (Operator, Lagerverwalter im Hauptlager) und drei Beispiel-Kolleg/innen ohne Anmeldung. Die Sprache wird über `DEMO_LOCALE` gesetzt.
+- **Automatischer Reset:** alle Daten werden bei jedem Start und alle `DEMO_RESET_INTERVAL` Minuten ersetzt (an der Uhrzeit ausgerichtet, z. B. zu jeder vollen Stunde). Konten, Lager und Artikel behalten ihre IDs, Besucher bleiben also angemeldet. Verzeichnis-Sync, Audit-Aufräumen und die tägliche E-Mail laufen in der Demo nicht.
+- **Anmeldung per Klick:** die Login-Seite zeigt die Konten `demo` und `admin` mit Passwort. In der Seitenleiste läuft ein Countdown bis zum nächsten Reset.
+- **Gesperrt**, weil Besucher es missbrauchen könnten:
+  - Artikelfotos und Bestelllinks hinzufügen (wären für alle Besucher sichtbar); die Bestelllinks der Beispieldaten bleiben.
+  - E-Mail: SMTP-Einstellungen und Testmail (sonst könnte der Server Mails an beliebige Adressen schicken).
+  - AD-/LDAP-Anbindungen anlegen (sonst könnten Besucher den Server beliebige Hosts ansprechen lassen).
+  - Anfragebegrenzung ändern (schützt die Demo vor ihren eigenen Besuchern).
+  - Die Konten `admin` und `demo` deaktivieren oder ihre Rolle bzw. E-Mail-Adresse ändern.
 
 #### 🧪 Tests
 
@@ -141,6 +159,27 @@ The environment variables, database commands and Docker setup are the same as in
 - `NODE_EXTRA_CA_CERTS` points to a PEM file with extra root certificates, for example when the SMTP server uses a certificate from an internal CA.
 
 The running server sends the daily email itself; no cron job is needed.
+
+#### 🧪 Demo mode
+
+With `DEMO=true`, stocca runs as a public demo. ⚠️ It **replaces all data with sample data on every start and every reset**, so use it for a public demo instance only.
+
+| Variable              | Description                                                                          | Example    |
+|-----------------------|--------------------------------------------------------------------------------------|------------|
+| `DEMO`                | Turns demo mode on.                                                                  | `false`    |
+| `DEMO_PASSWORD`       | Password of the `demo` account.                                                      | `demo1234` |
+| `DEMO_RESET_INTERVAL` | Minutes between two automatic resets, aligned to the clock. `0` resets on start only. | `60`       |
+| `DEMO_LOCALE`         | Language of the sample data: `en-US` or `de-DE`.                                     | `en-US`    |
+
+- **Sample data:** an IT department with three warehouses (plus an archived one), categories, IT consumables and a few weeks of bookings (withdrawals, receipts, transfers, a stocktaking correction and a reversal). Some stock is below its minimum, part of it already reordered. The accounts are `admin`, `demo` (operator, manager of the main store) and three sample colleagues who cannot sign in.
+- **Automatic reset:** all data is replaced on every start and every `DEMO_RESET_INTERVAL` minutes. Accounts, warehouses and articles keep their ids, so visitors stay signed in. Directory sync, audit log cleanup and the daily email do not run.
+- **One-click sign-in:** the login page shows the `demo` and `admin` accounts with their passwords. The sidebar counts down to the next reset.
+- **Locked**, because visitors could misuse it:
+  - adding article photos and order links (every visitor would see them); the order links of the sample data stay,
+  - email: the SMTP settings and the test mail (the server could otherwise send mail to any address),
+  - adding AD/LDAP connections (visitors could otherwise make the server connect to any host),
+  - changing the rate limits (they protect the demo from its own visitors),
+  - deactivating the `admin` and `demo` accounts or changing their role or email address.
 
 The booking integration test runs against a real MariaDB with the migrations applied and is skipped without `TEST_DATABASE_URL`. It creates test data and does not remove it, so use a throwaway database only (commands in the German section).
 

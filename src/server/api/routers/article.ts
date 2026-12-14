@@ -21,9 +21,10 @@ import {
 } from "~/lib/validators";
 import { getSettings } from "~/server/settings";
 import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
-import { articleCode } from "~/server/bookings";
+import { articleCode } from "~/lib/article-code";
 import { actorOf, audit } from "~/server/audit";
 import { withConflict } from "~/server/api/prisma-errors";
+import { assertArticleMediaAllowedInDemo } from "~/server/demo/guard";
 
 /** Article columns of lists (no photo: it is large). */
 const articleListSelect = {
@@ -178,6 +179,7 @@ export const articleRouter = createTRPCRouter({
     .input(createArticleInput)
     .mutation(async ({ ctx, input }) => {
       const { initialStock, code, ...data } = input;
+      assertArticleMediaAllowedInDemo(null, data);
       if (initialStock) {
         await assertWarehouseRole(
           ctx,
@@ -262,6 +264,7 @@ export const articleRouter = createTRPCRouter({
       const { id, ...data } = input;
       const before = await ctx.db.article.findUnique({ where: { id } });
       if (!before) throw new TRPCError({ code: "NOT_FOUND" });
+      assertArticleMediaAllowedInDemo(before, data);
       const article = await ctx.db.article.update({
         where: { id },
         data,

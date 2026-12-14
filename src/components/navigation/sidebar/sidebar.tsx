@@ -32,6 +32,8 @@ import type { Role } from "@prisma/client";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BrandLogo } from "~/components/brand/brand-mark";
+import { SidebarDemoNotice } from "~/components/navigation/sidebar/sidebar-demo-notice";
+import { useDemo } from "~/context/DemoProvider";
 
 const data = {
   navMain: [
@@ -112,6 +114,7 @@ export function SidebarComponent({
 }) {
   const t = useTranslations();
   const { data: session } = useSession();
+  const demo = useDemo();
   // The dashboard layout only renders for signed-in users.
   if (!session) return null;
 
@@ -152,6 +155,9 @@ export function SidebarComponent({
         )}
       </SidebarContent>
       <SidebarFooter>
+        {demo && (
+          <SidebarDemoNotice resetIntervalMinutes={demo.resetIntervalMinutes} />
+        )}
         <SidebarUser session={session} />
       </SidebarFooter>
     </Sidebar>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { articleCode } from "~/lib/article-code";
 import {
-  articleCode,
   canStillUndo,
   reversalDenial,
   signedQuantity,

@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { SidebarInset, SidebarProvider } from "~/components/ui/sidebar";
 import { SidebarComponent } from "~/components/navigation/sidebar/sidebar";
 import { api } from "~/trpc/server";
+import { DemoProvider } from "~/context/DemoProvider";
+import { getDemoConfig } from "~/server/demo/config";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -26,12 +28,22 @@ export default async function DashboardLayout({
     redirect("/logout");
   }
 
+  const demo = getDemoConfig();
+
   return (
     <SessionProvider session={session}>
-      <SidebarProvider>
-        <SidebarComponent variant="inset" role={role} />
-        <SidebarInset className="@container/main">{children}</SidebarInset>
-      </SidebarProvider>
+      <DemoProvider
+        demo={
+          demo.enabled
+            ? { resetIntervalMinutes: demo.resetIntervalMinutes }
+            : null
+        }
+      >
+        <SidebarProvider>
+          <SidebarComponent variant="inset" role={role} />
+          <SidebarInset className="@container/main">{children}</SidebarInset>
+        </SidebarProvider>
+      </DemoProvider>
     </SessionProvider>
   );
 }

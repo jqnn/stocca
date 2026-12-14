@@ -11,6 +11,7 @@ import {
   setSmtpConfig,
 } from "~/server/mail";
 import { getLastDigest } from "~/server/digest";
+import { assertMailAllowedInDemo } from "~/server/demo/guard";
 
 export const mailRouter = createTRPCRouter({
   /** SMTP settings without the password, and the last digest run. */
@@ -25,6 +26,7 @@ export const mailRouter = createTRPCRouter({
   update: adminProcedure
     .input(smtpConfigInput)
     .mutation(async ({ ctx, input }) => {
+      assertMailAllowedInDemo();
       const current = await getSmtpConfig(ctx.db);
       const { clearPassword, password, ...rest } = input;
       const next = {
@@ -50,6 +52,7 @@ export const mailRouter = createTRPCRouter({
   sendTest: adminProcedure
     .input(testMailInput)
     .mutation(async ({ ctx, input }) => {
+      assertMailAllowedInDemo();
       const config = await getSmtpConfig(ctx.db);
       if (!isMailReady(config)) {
         throw new TRPCError({

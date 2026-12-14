@@ -25,6 +25,8 @@ import {
   type Settings,
 } from "~/lib/settings";
 import { beautifyRole, showErrorToast, showToast } from "~/lib/utils";
+import { isDemoRestrictedError } from "~/lib/demo";
+import { useDemo } from "~/context/DemoProvider";
 import { Panel, Section } from "~/app/dashboard/(admin)/overview/section";
 import {
   NumberSetting,
@@ -55,6 +57,8 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
   const t = useTranslations();
   const utils = api.useUtils();
   const errorMap = React.useMemo(() => createZodErrorMap(t), [t]);
+  // rate limits cannot be changed on demo instances
+  const demo = useDemo() !== null;
 
   const form = useForm<Settings>({
     resolver: zodResolver(settingsSchema, { errorMap }),
@@ -71,7 +75,11 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
       await utils.settings.status.invalidate();
       showToast(t("admin.settings.saved"));
     },
-    onError: () => showErrorToast(t),
+    onError: (error) =>
+      showErrorToast(
+        t,
+        isDemoRestrictedError(error) ? "demo.restricted" : undefined,
+      ),
   });
 
   const onSubmit = form.handleSubmit(async (next) => {
@@ -343,10 +351,13 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
               unit={t("admin.settings.rateLimit.perMinute")}
               min={0}
               max={RATE_LIMIT_MAX_PER_MINUTE}
+              disabled={demo}
             />
           </Panel>
           <p className="text-muted-foreground px-1 text-sm">
-            {t("admin.settings.rateLimit.perInstance")}
+            {demo
+              ? t("demo.rateLimits")
+              : t("admin.settings.rateLimit.perInstance")}
           </p>
         </Section>
 

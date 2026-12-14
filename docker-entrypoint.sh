@@ -3,7 +3,8 @@
 #
 # 1. Waits for the database and checks that it is empty or managed by Prisma.
 # 2. Applies pending migrations with `prisma migrate deploy` (never drops data).
-# 3. Seeds the default auth method and admin account.
+# 3. Seeds the default auth method and admin account (with DEMO=true: resets
+#    all data to the demo data set).
 # 4. Starts the given command (default: `node server.js`).
 #
 # Environment:

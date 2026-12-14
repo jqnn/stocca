@@ -422,9 +422,4 @@ export function reverse(
   });
 }
 
-/** Barcode of a new article: the prefix plus the zero-padded id. */
-export function articleCode(prefix: string, id: number) {
-  return `${prefix}${String(id).padStart(5, "0")}`;
-}
-
 export { bad as inventoryError };
