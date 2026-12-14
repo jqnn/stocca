@@ -23,7 +23,8 @@ Stand: 2026-12-13, Ergebnis der Anforderungsklärung.
 - Begrenzung für Logins und Anfragen, vom Admin einstellbar.
 - Audit-Log, `Setting`-Tabelle (Key/Value, validiert per zod-Schema).
 - `email` am Benutzer optional (lokal: vom Admin gepflegt, LDAP/AD: aus `mail`).
-- **Nicht übernommen:** Teams, Team-Rollen, Team-Einladungen, Demo-Modus, Avatar-Upload.
+- **Demo-Modus** wie in tasca (`DEMO=true`): Beispieldaten, periodischer Reset, Anmeldung per Klick; Artikelfotos/-links, E-Mail, AD/LDAP, Anfragebegrenzung und die Demokonten sind gesperrt.
+- **Nicht übernommen:** Teams, Team-Rollen, Team-Einladungen, Avatar-Upload.
 - **Später:** persönliche API-Keys und REST-API.
 
 ### Globale Rollen

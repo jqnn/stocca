@@ -1,9 +1,14 @@
 import { inventoryErrorOf } from "~/lib/inventory-errors";
 import type { Translator } from "~/lib/i18n";
 import { showErrorToast, showToast } from "~/lib/utils";
+import { isDemoRestrictedError } from "~/lib/demo";
 
-/** The translated explanation of an inventory error, if it is one. */
+/**
+ * The translated explanation of an inventory error (or of an action that is
+ * disabled in demo mode), if it is one.
+ */
 export function inventoryErrorMessage(t: Translator, error: unknown) {
+  if (isDemoRestrictedError(error)) return t("demo.restricted");
   const code = inventoryErrorOf(error);
   return code ? t(`inventory.errors.${code}`) : null;
 }

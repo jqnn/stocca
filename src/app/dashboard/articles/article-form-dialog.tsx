@@ -24,6 +24,7 @@ import {
 import { downscaleImage } from "~/lib/article-image";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import { inventoryErrorMessage } from "~/components/inventory/errors";
+import { useDemo } from "~/context/DemoProvider";
 
 type Article = RouterOutputs["article"]["get"];
 
@@ -72,6 +73,8 @@ export function ArticleFormDialog({
   const create = api.article.create.useMutation();
   const update = api.article.update.useMutation();
   const editing = article !== undefined;
+  // visitors of a demo cannot add photos or links (see the article router)
+  const demo = useDemo() !== null;
 
   const bookable = (warehouses.data ?? []).filter((warehouse) =>
     hasWarehouseRole(warehouse.role, WarehouseRole.STAFF),
@@ -219,6 +222,7 @@ export function ArticleFormDialog({
               label={t("inventory.articles.orderUrl")}
               placeholder="https://"
               maxLength={URL_MAX}
+              readOnly={demo}
             />
             <div className="sm:col-span-2">
               <TextareaField
@@ -235,7 +239,13 @@ export function ArticleFormDialog({
             onChange={(image) =>
               setValue("image", image, { shouldDirty: true })
             }
+            disabled={demo}
           />
+          {demo && (
+            <p className="text-muted-foreground -mt-2 text-xs">
+              {t("demo.articleMedia")}
+            </p>
+          )}
 
           {!editing && (
             <fieldset className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
@@ -307,9 +317,11 @@ export function ArticleFormDialog({
 function ImageInput({
   value,
   onChange,
+  disabled = false,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
+  disabled?: boolean;
 }) {
   const t = useTranslations("inventory.articles");
   const inputId = React.useId();
@@ -340,7 +352,8 @@ function ImageInput({
             type="file"
             accept="image/png,image/jpeg,image/webp"
             capture="environment"
-            className="file:bg-muted file:text-foreground text-muted-foreground max-w-56 text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm"
+            disabled={disabled}
+            className="file:bg-muted file:text-foreground text-muted-foreground max-w-56 text-sm file:mr-3 file:rounded-md file:border-0 file:px-3 file:py-1.5 file:text-sm disabled:opacity-50"
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
@@ -351,7 +364,7 @@ function ImageInput({
                 .catch(() => setError(true));
             }}
           />
-          {value && (
+          {value && !disabled && (
             <Button
               type="button"
               variant="ghost"

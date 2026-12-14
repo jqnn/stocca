@@ -39,6 +39,11 @@ services:
       AUTH_TRUST_HOST: ${AUTH_TRUST_HOST:-true}
       DATABASE_URL: mysql://stocca:${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env}@mariadb:3306/stocca
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Public demo only: replaces ALL data with sample data (see README).
+      DEMO: ${DEMO:-false}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      DEMO_RESET_INTERVAL: ${DEMO_RESET_INTERVAL:-}
+      DEMO_LOCALE: ${DEMO_LOCALE:-}
       # Time zone for the daily low-stock email, journal dates and CSV exports.
       TZ: ${TZ:-Europe/Berlin}
       # Optional: trust an internal CA for the SMTP server (mount the file too).

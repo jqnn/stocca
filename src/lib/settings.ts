@@ -135,6 +135,13 @@ export const DEFAULT_SETTINGS: Settings = {
   labelSingleHeight: 29,
 };
 
+/** Settings an administrator cannot change in demo mode. */
+export const DEMO_LOCKED_SETTING_KEYS: readonly SettingKey[] = [
+  // the rate limits protect the public demo from its own visitors
+  "webRateLimitPerMinute",
+  "apiRateLimitPerMinute",
+];
+
 const ROLE_RANK: Record<Role, number> = {
   USER: 0,
   OPERATOR: 1,

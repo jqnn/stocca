@@ -3,7 +3,11 @@ import UsersTable from "~/app/dashboard/(admin)/users/table";
 import { getTranslations } from "next-intl/server";
 import { api, HydrateClient } from "~/trpc/server";
 import { auth } from "~/server/auth";
-import { ADMIN_USER_NAME } from "~/server/seed";
+import {
+  ADMIN_USER_NAME,
+  isDemoMode,
+  PROTECTED_DEMO_USER_NAMES,
+} from "~/server/demo/config";
 
 // Access is restricted to ADMINISTRATORs by the (admin) layout.
 export default async function UsersPage() {
@@ -23,7 +27,13 @@ export default async function UsersPage() {
         <HydrateClient>
           <UsersTable
             currentUserId={Number(session?.user.id)}
-            protectedUserNames={[ADMIN_USER_NAME]}
+            protectedUserNames={
+              isDemoMode() ? [...PROTECTED_DEMO_USER_NAMES] : [ADMIN_USER_NAME]
+            }
+            // same rule as `assertNotProtectedDemoUser` on the server
+            emailLockedUserNames={
+              isDemoMode() ? [...PROTECTED_DEMO_USER_NAMES] : []
+            }
           />
         </HydrateClient>
       </PageBody>

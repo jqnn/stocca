@@ -20,6 +20,7 @@ import { EMAIL_TAKEN_MESSAGE } from "~/lib/user-errors";
 import { isUniqueViolation } from "~/server/api/prisma-errors";
 import { actorOf, audit } from "~/server/audit";
 import { createUserRecord } from "~/server/users";
+import { assertNotProtectedDemoUser } from "~/server/demo/guard";
 
 /** Whether a unique violation concerns the email address. */
 function isEmailViolation(error: Prisma.PrismaClientKnownRequestError) {
@@ -153,6 +154,7 @@ export const userRouter = createTRPCRouter({
           message: "You cannot deactivate your own account.",
         });
       }
+      await assertNotProtectedDemoUser(ctx.db, input.id);
       const before = await ctx.db.user.findUnique({
         where: { id: input.id },
         select: { active: true, userName: true },
@@ -185,6 +187,7 @@ export const userRouter = createTRPCRouter({
   updateRole: adminProcedure
     .input(updateUserRoleInput)
     .mutation(async ({ ctx, input }) => {
+      await assertNotProtectedDemoUser(ctx.db, input.id);
       const before = await ctx.db.user.findUnique({
         where: { id: input.id },
         select: { role: true, userName: true },
@@ -208,6 +211,7 @@ export const userRouter = createTRPCRouter({
   updateEmail: adminProcedure
     .input(updateUserEmailInput)
     .mutation(async ({ ctx, input }) => {
+      await assertNotProtectedDemoUser(ctx.db, input.id);
       const before = await ctx.db.user.findUnique({
         where: { id: input.id },
         select: {
