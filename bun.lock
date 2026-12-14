@@ -1,6 +1,6 @@
 {
   "lockfileVersion": 1,
-  "configVersion": 1,
+  "configVersion": 0,
   "workspaces": {
     "": {
       "name": "stocca",
@@ -67,13 +67,15 @@
         "prettier-plugin-tailwindcss": "^0.6.11",
         "prisma": "^6.5.0",
         "tailwindcss": "^4.0.15",
-        "tsx": "^4.19.3",
         "typescript": "^5.8.3",
         "typescript-eslint": "^8.27.0",
         "vitest": "^4.1.12",
         "vitest-mock-extended": "^6.0.1",
       },
     },
+  },
+  "overrides": {
+    "postcss": "^8.5.35",
   },
   "packages": {
     "@alloc/quick-lru": ["@alloc/quick-lru@5.2.0", "", {}, "sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw=="],

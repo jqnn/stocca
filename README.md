@@ -30,7 +30,7 @@ Danach Kategorien und Lager anlegen. Wer Lager anlegen darf, legt die Einstellun
 
 ### ⚙️ Installation
 
-Benötigt [Bun](https://bun.sh) (Paketmanager) und Node.js 22 oder neuer (Laufzeit).
+Voraussetzungen: [Bun](https://bun.sh) (Paketmanager) und Node.js 22 oder neuer (Laufzeit).
 
 ```bash
 git clone https://github.com/jqnn/stocca
@@ -79,7 +79,7 @@ Die tägliche E-Mail verschickt der laufende Server selbst; ein Cronjob ist nich
 #### 🧪 Tests
 
 ```bash
-bun run test            # Unit-Tests
+bun run test   # Unit-Tests (Vitest; nicht `bun test`)
 bun run lint
 ```
 
@@ -123,7 +123,7 @@ Then create categories and warehouses. The setting *Create warehouses* controls 
 
 ### ⚙️ Installation
 
-Requires [Bun](https://bun.sh) (package manager) and Node.js 22 or later (runtime).
+Requires [Bun](https://bun.sh) (package manager) and Node.js 22 or newer (runtime).
 
 ```bash
 git clone https://github.com/jqnn/stocca

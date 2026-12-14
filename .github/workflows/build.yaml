@@ -13,6 +13,7 @@ on:
       - docker-entrypoint.sh
       - package.json
       - bun.lock
+      - bunfig.toml
       - next.config.js
       - prisma/schema.prisma
       - .github/workflows/build.yaml

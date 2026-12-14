@@ -26,7 +26,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Bun is the package manager; Node.js runs Next.js, Prisma and tsx.
+      # Bun installs dependencies and runs the scripts; Next.js, Vitest and
+      # Prisma still run on Node.js.
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -59,7 +60,6 @@ jobs:
         run: bun run format:check
         continue-on-error: true
 
-      # `bun run test` (vitest), not `bun test` (Bun's own test runner)
       - name: Test
         run: bun run test
 
