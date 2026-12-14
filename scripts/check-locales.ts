@@ -3,7 +3,7 @@
  * message keys as the reference locale (en-US), and that the same ICU
  * placeholders (`{count}`, …) are used per key.
  *
- *   npx tsx scripts/check-locales.ts
+ *   bun scripts/check-locales.ts
  *
  * Exits with code 1 and lists the differences when the locales diverge.
  */

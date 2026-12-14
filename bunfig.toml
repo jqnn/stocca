@@ -1,0 +1,4 @@
+[install]
+# A flat node_modules, as npm created it. The Dockerfile copies single
+# packages (node_modules/.prisma, @prisma/client, @node-rs) out of it.
+linker = "hoisted"

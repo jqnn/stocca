@@ -3,7 +3,7 @@
  * transactions). Runs only with TEST_DATABASE_URL pointing at a disposable
  * database with the migrations applied, e.g.
  *
- *   TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca npx vitest run bookings.integration
+ *   TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca bunx vitest run bookings.integration
  */
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
