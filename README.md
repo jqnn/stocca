@@ -30,14 +30,16 @@ Danach Kategorien und Lager anlegen. Wer Lager anlegen darf, legt die Einstellun
 
 ### ⚙️ Installation
 
+Benötigt [Bun](https://bun.sh) (Paketmanager) und Node.js 22 oder neuer (Laufzeit).
+
 ```bash
 git clone https://github.com/jqnn/stocca
 cd stocca
-npm install
+bun install
 cp .env.example .env   # AUTH_SECRET, DATABASE_URL und ADMIN_PASSWORD setzen
-npm run db:migrate
-npm run db:seed
-npm run dev
+bun run db:migrate
+bun run db:seed
+bun run dev
 ```
 
 #### 🧾 Umgebungsvariablen
@@ -57,9 +59,9 @@ npm run dev
 
 | Befehl                | Zweck                                                                                       |
 |-----------------------|---------------------------------------------------------------------------------------------|
-| `npm run db:migrate`  | Ausstehende Migrationen anwenden (`prisma migrate deploy`). Für Produktion geeignet.        |
-| `npm run db:generate` | Nach einer Änderung an `prisma/schema.prisma` eine neue Migration erzeugen. Nur Entwicklung. |
-| `npm run db:seed`     | Lokale Anmeldemethode und Konto `admin` anlegen.                                            |
+| `bun run db:migrate`  | Ausstehende Migrationen anwenden (`prisma migrate deploy`). Für Produktion geeignet.        |
+| `bun run db:generate` | Nach einer Änderung an `prisma/schema.prisma` eine neue Migration erzeugen. Nur Entwicklung. |
+| `bun run db:seed`     | Lokale Anmeldemethode und Konto `admin` anlegen.                                            |
 
 #### 🐳 Docker
 
@@ -77,16 +79,16 @@ Die tägliche E-Mail verschickt der laufende Server selbst; ein Cronjob ist nich
 #### 🧪 Tests
 
 ```bash
-npm test               # Unit-Tests
-npm run lint
+bun run test            # Unit-Tests
+bun run lint
 ```
 
 Der Integrationstest für Buchungen läuft gegen eine echte MariaDB mit angewendeten Migrationen und wird ohne `TEST_DATABASE_URL` übersprungen. Er legt Testdaten an und räumt sie nicht weg, also nur eine Wegwerf-Datenbank verwenden:
 
 ```bash
 docker run -d --name stocca-test-db -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=stocca -p 33079:3306 mariadb:11
-DATABASE_URL=mysql://root:root@localhost:33079/stocca npm run db:migrate
-TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca npx vitest run bookings.integration
+DATABASE_URL=mysql://root:root@localhost:33079/stocca bun run db:migrate
+TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca bunx vitest run bookings.integration
 ```
 
 ---
@@ -121,14 +123,16 @@ Then create categories and warehouses. The setting *Create warehouses* controls 
 
 ### ⚙️ Installation
 
+Requires [Bun](https://bun.sh) (package manager) and Node.js 22 or later (runtime).
+
 ```bash
 git clone https://github.com/jqnn/stocca
 cd stocca
-npm install
+bun install
 cp .env.example .env   # set AUTH_SECRET, DATABASE_URL and ADMIN_PASSWORD
-npm run db:migrate
-npm run db:seed
-npm run dev
+bun run db:migrate
+bun run db:seed
+bun run dev
 ```
 
 The environment variables, database commands and Docker setup are the same as in the German section above. `.env.example` describes every variable. Two of them matter for the inventory features:
