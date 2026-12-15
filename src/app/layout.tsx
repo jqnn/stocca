@@ -32,6 +32,10 @@ export const metadata: Metadata = {
     template: "%s – stocca",
   },
   description: "Checklisten für wiederkehrende Abläufe",
+  // stocca ships its own dark theme. This tells the Dark Reader extension to
+  // leave the page alone; otherwise it rewrites icon attributes before React
+  // hydrates and triggers hydration mismatch errors.
+  other: { "darkreader-lock": "true" },
   icons: {
     icon: [
       {
@@ -67,7 +71,7 @@ export const metadata: Metadata = {
       {
         rel: "mask-icon",
         url: "/favicon.svg",
-        color: "#0d6b63",
+        color: "#aaa1c8",
       },
     ],
   },
