@@ -1,0 +1,63 @@
+{
+  "metaTitle": "Einrichtung",
+  "eyebrow": "Ersteinrichtung",
+  "title": "Willkommen bei stocca",
+  "description": "Noch zwei Schritte: Datenbank einrichten und das erste Administratorkonto anlegen.",
+  "descriptionDemo": "Diese Instanz läuft im Demo-Modus. Nach dem Einrichten der Datenbank werden die Beispieldaten geladen.",
+  "steps": {
+    "label": "Schritte der Einrichtung",
+    "database": "Datenbank",
+    "admin": "Administrator",
+    "demo": "Demodaten",
+    "done": "erledigt"
+  },
+  "retry": "Erneut prüfen",
+  "output": "Ausgabe anzeigen",
+  "unreachable": {
+    "title": "Datenbank nicht erreichbar",
+    "generic": "stocca kann keine Verbindung zur Datenbank herstellen.",
+    "hint": "Prüfe DATABASE_URL und ob der Datenbankserver läuft. Details stehen im Server-Log.",
+    "code": "Fehlercode {code}",
+    "codes": {
+      "P1000": "Die Anmeldung an der Datenbank ist fehlgeschlagen. Benutzername oder Passwort in DATABASE_URL stimmen nicht.",
+      "P1001": "Der Datenbankserver antwortet nicht.",
+      "P1003": "Die Datenbank aus DATABASE_URL existiert nicht."
+    }
+  },
+  "foreign": {
+    "title": "Datenbank wird schon verwendet",
+    "problem": "Die Datenbank enthält Tabellen, aber keine Migrationshistorie von stocca.",
+    "hint": "stocca richtet nur leere Datenbanken ein, damit keine fremden Daten verändert werden. Gib in DATABASE_URL eine leere Datenbank an."
+  },
+  "migrate": {
+    "title": "Datenbank einrichten",
+    "fresh": "Die Datenbank ist leer. stocca legt jetzt alle Tabellen an.",
+    "pending": "{count, plural, one {Eine Migration ist} other {# Migrationen sind}} noch nicht angewendet.",
+    "failedTitle": "Eine frühere Migration ist fehlgeschlagen",
+    "failedHint": "Sie muss erst von Hand repariert werden (prisma migrate resolve), dann lässt sich die Einrichtung fortsetzen.",
+    "submit": "Datenbank einrichten",
+    "submitDemo": "Datenbank einrichten und Demodaten laden",
+    "running": "Wird eingerichtet …"
+  },
+  "admin": {
+    "title": "Administrator anlegen",
+    "description": "Dieses lokale Konto hat alle Rechte. Weitere Benutzer und Anmeldemethoden (AD/LDAP) legst du danach in der Verwaltung an.",
+    "emailHint": "Optional. Für die tägliche Nachbestell-E-Mail.",
+    "passwordConfirm": "Passwort wiederholen",
+    "passwordMismatch": "Die Passwörter stimmen nicht überein.",
+    "submit": "Konto anlegen und anmelden"
+  },
+  "demo": {
+    "title": "Demodaten laden",
+    "description": "Die Datenbank ist eingerichtet. Jetzt werden die Beispieldaten und die Konten admin und demo angelegt.",
+    "submit": "Demodaten laden"
+  },
+  "errors": {
+    "closed": "Die Einrichtung ist bereits abgeschlossen. Lade die Seite neu.",
+    "busy": "Die Einrichtung läuft bereits. Warte einen Moment und lade die Seite neu.",
+    "cli": "Die Prisma-CLI wurde nicht gefunden. Setze PRISMA_CLI auf den Pfad zu prisma/build/index.js.",
+    "failed": "Die Migrationen konnten nicht angewendet werden.",
+    "invalid": "Die Eingaben sind ungültig.",
+    "unknown": "Etwas ist schiefgelaufen. Details stehen im Server-Log."
+  }
+}

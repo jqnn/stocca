@@ -37,6 +37,7 @@ import {
 import { DirectorySyncStatus } from "~/app/dashboard/(admin)/settings/directory-sync-status";
 import { MailSettings } from "~/app/dashboard/(admin)/settings/mail-settings";
 import { AuditRetentionStatus } from "~/app/dashboard/(admin)/settings/audit-retention-status";
+import { DatabaseSettings } from "~/app/dashboard/(admin)/settings/database-settings";
 
 export function SettingsForm() {
   const { data } = api.settings.get.useQuery();
@@ -335,6 +336,8 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
             dirty={isDirty}
           />
         </Section>
+
+        <DatabaseSettings />
 
         <Section
           title={t("admin.settings.rateLimit.title")}

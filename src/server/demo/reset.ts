@@ -1,7 +1,5 @@
 /**
  * Replaces the whole database content with the demo data set.
- *
- * Relative imports only: bundled into the standalone seed script.
  */
 import type { PrismaClient } from "@prisma/client";
 import { hash } from "@node-rs/argon2";

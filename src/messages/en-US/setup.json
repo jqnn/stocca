@@ -1,0 +1,63 @@
+{
+  "metaTitle": "Setup",
+  "eyebrow": "First-time setup",
+  "title": "Welcome to stocca",
+  "description": "Two steps to go: set up the database and create the first administrator account.",
+  "descriptionDemo": "This instance runs in demo mode. Once the database is set up, the sample data is loaded.",
+  "steps": {
+    "label": "Setup steps",
+    "database": "Database",
+    "admin": "Administrator",
+    "demo": "Demo data",
+    "done": "done"
+  },
+  "retry": "Check again",
+  "output": "Show output",
+  "unreachable": {
+    "title": "Database not reachable",
+    "generic": "stocca cannot connect to the database.",
+    "hint": "Check DATABASE_URL and whether the database server is running. The server log has the details.",
+    "code": "Error code {code}",
+    "codes": {
+      "P1000": "Signing in to the database failed. The user name or password in DATABASE_URL is wrong.",
+      "P1001": "The database server does not respond.",
+      "P1003": "The database named in DATABASE_URL does not exist."
+    }
+  },
+  "foreign": {
+    "title": "Database already in use",
+    "problem": "The database has tables, but no stocca migration history.",
+    "hint": "stocca only sets up empty databases, so it never changes someone else's data. Point DATABASE_URL to an empty database."
+  },
+  "migrate": {
+    "title": "Set up the database",
+    "fresh": "The database is empty. stocca now creates all tables.",
+    "pending": "{count, plural, one {One migration has} other {# migrations have}} not been applied yet.",
+    "failedTitle": "An earlier migration failed",
+    "failedHint": "It has to be repaired by hand first (prisma migrate resolve); then the setup can continue.",
+    "submit": "Set up database",
+    "submitDemo": "Set up database and load demo data",
+    "running": "Setting up …"
+  },
+  "admin": {
+    "title": "Create the administrator",
+    "description": "This local account has every permission. Add more users and sign-in methods (AD/LDAP) in the admin area afterwards.",
+    "emailHint": "Optional. Used for the daily reorder email.",
+    "passwordConfirm": "Repeat password",
+    "passwordMismatch": "The passwords do not match.",
+    "submit": "Create account and sign in"
+  },
+  "demo": {
+    "title": "Load demo data",
+    "description": "The database is set up. Now the sample data and the accounts admin and demo are created.",
+    "submit": "Load demo data"
+  },
+  "errors": {
+    "closed": "Setup is already complete. Reload the page.",
+    "busy": "Setup is already running. Wait a moment and reload the page.",
+    "cli": "The Prisma CLI was not found. Set PRISMA_CLI to the path of prisma/build/index.js.",
+    "failed": "The migrations could not be applied.",
+    "invalid": "The input is invalid.",
+    "unknown": "Something went wrong. The server log has the details."
+  }
+}

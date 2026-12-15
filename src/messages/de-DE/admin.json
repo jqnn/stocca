@@ -72,7 +72,9 @@
       "CATEGORY_CREATED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> angelegt",
       "CATEGORY_UPDATED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> umbenannt",
       "CATEGORY_DELETED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> gelöscht",
-      "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> hat die E-Mail-Einstellungen geändert"
+      "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> hat die E-Mail-Einstellungen geändert",
+      "SETUP_COMPLETED": "<b>{actor}</b> hat stocca eingerichtet",
+      "DATABASE_MIGRATED": "<b>{actor}</b> hat Datenbank-Migrationen angewendet"
     }
   },
   "settings": {
@@ -137,6 +139,52 @@
       "lastPrune": "Letzte Bereinigung {time}, {count, plural, =0 {nichts gelöscht} one {# Eintrag gelöscht} other {# Einträge gelöscht}}.",
       "pruneNow": "Jetzt bereinigen",
       "pruned": "{count, plural, =0 {Keine Einträge alt genug} one {# Eintrag gelöscht} other {# Einträge gelöscht}}"
+    },
+    "database": {
+      "title": "Datenbank",
+      "description": "Schema und Migrationen dieser Instanz. Neue Versionen von stocca bringen Migrationen mit, die hier angewendet werden.",
+      "check": "Integrität prüfen",
+      "checking": "Wird geprüft …",
+      "current": "Schema ist aktuell",
+      "pending": "{count, plural, one {Eine Migration ausstehend} other {# Migrationen ausstehend}}",
+      "pendingHint": "Lege vor dem Anwenden eine Sicherung der Datenbank an. Bis dahin können Funktionen der neuen Version fehlschlagen.",
+      "failed": "{count, plural, one {Eine Migration ist fehlgeschlagen} other {# Migrationen sind fehlgeschlagen}}",
+      "failedHint": "Weitere Migrationen werden erst angewendet, wenn die fehlgeschlagene von Hand repariert ist (prisma migrate resolve).",
+      "modifiedHint": "{count, plural, one {Eine angewendete Migration weicht} other {# angewendete Migrationen weichen}} von der mitgelieferten Datei ab.",
+      "unknownHint": "{count, plural, one {Eine angewendete Migration ist} other {# angewendete Migrationen sind}} dieser Version unbekannt. Läuft eine ältere Version von stocca als zuletzt?",
+      "unreachable": "Datenbank nicht erreichbar ({code})",
+      "unmanaged": "Keine Migrationshistorie gefunden",
+      "apply": "{count, plural, one {Migration anwenden} other {# Migrationen anwenden}}",
+      "confirmTitle": "{count, plural, one {Migration anwenden?} other {# Migrationen anwenden?}}",
+      "confirmDescription": "Migrationen ändern die Tabellen und lassen sich nicht automatisch rückgängig machen. Lege vorher eine Sicherung der Datenbank an.",
+      "confirm": "Anwenden",
+      "migrated": "{count, plural, =0 {Keine Migration angewendet} one {Migration angewendet} other {# Migrationen angewendet}}",
+      "migrateFailed": "Migrationen fehlgeschlagen",
+      "migrateOutput": "Ausgabe der Migration",
+      "busy": "Es läuft bereits eine Datenbankoperation.",
+      "cliMissing": "Die Prisma-CLI wurde nicht gefunden. Setze PRISMA_CLI auf den Pfad zu prisma/build/index.js.",
+      "inSync": "Tabellen stimmen mit dem Schema überein",
+      "inSyncHint": "Die Tabellen, Spalten und Indizes entsprechen genau dem Schema dieser Version.",
+      "drift": "Abweichungen vom Schema gefunden",
+      "driftHint": "Die Datenbank wurde außerhalb von stocca geändert oder eine Migration fehlt. Die Liste zeigt, was sich unterscheidet.",
+      "checkFailed": "Prüfung fehlgeschlagen",
+      "checkFailedHint": "Der Vergleich mit dem Schema ließ sich nicht durchführen. Details stehen im Server-Log.",
+      "checkedAt": "Geprüft {time}",
+      "differences": "Unterschiede",
+      "output": "Ausgabe",
+      "states": {
+        "applied": "angewendet",
+        "pending": "ausstehend",
+        "failed": "fehlgeschlagen",
+        "modified": "verändert",
+        "unknown": "unbekannt"
+      },
+      "notice": {
+        "title": "Datenbank-Update",
+        "pending": "{count, plural, one {Eine Migration ist} other {# Migrationen sind}} noch nicht angewendet.",
+        "failed": "{count, plural, one {Eine Migration ist} other {# Migrationen sind}} fehlgeschlagen.",
+        "link": "Zu den Einstellungen"
+      }
     },
     "rateLimit": {
       "title": "Anfragebegrenzung",

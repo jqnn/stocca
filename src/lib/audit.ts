@@ -49,6 +49,8 @@ export const AUDIT_CATEGORIES = {
     "MAIL_SETTINGS_UPDATED",
     "DIRECTORY_SYNCED",
     "AUDIT_LOG_PRUNED",
+    "SETUP_COMPLETED",
+    "DATABASE_MIGRATED",
   ],
 } as const;
 

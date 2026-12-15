@@ -72,7 +72,9 @@
       "CATEGORY_CREATED": "<b>{actor}</b> created the category <b>{target}</b>",
       "CATEGORY_UPDATED": "<b>{actor}</b> renamed the category <b>{target}</b>",
       "CATEGORY_DELETED": "<b>{actor}</b> deleted the category <b>{target}</b>",
-      "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> changed the email settings"
+      "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> changed the email settings",
+      "SETUP_COMPLETED": "<b>{actor}</b> set up stocca",
+      "DATABASE_MIGRATED": "<b>{actor}</b> applied database migrations"
     }
   },
   "settings": {
@@ -137,6 +139,52 @@
       "lastPrune": "Last cleanup {time}, {count, plural, =0 {nothing deleted} one {# entry deleted} other {# entries deleted}}.",
       "pruneNow": "Clean up now",
       "pruned": "{count, plural, =0 {No entries were old enough} one {# entry deleted} other {# entries deleted}}"
+    },
+    "database": {
+      "title": "Database",
+      "description": "Schema and migrations of this instance. New versions of stocca ship migrations, which you apply here.",
+      "check": "Check integrity",
+      "checking": "Checking …",
+      "current": "Schema is up to date",
+      "pending": "{count, plural, one {One migration pending} other {# migrations pending}}",
+      "pendingHint": "Back up the database before applying them. Until then, features of the new version may fail.",
+      "failed": "{count, plural, one {One migration failed} other {# migrations failed}}",
+      "failedHint": "No further migrations are applied until the failed one has been repaired by hand (prisma migrate resolve).",
+      "modifiedHint": "{count, plural, one {One applied migration differs} other {# applied migrations differ}} from the file shipped with this version.",
+      "unknownHint": "{count, plural, one {One applied migration is} other {# applied migrations are}} unknown to this version. Is an older version of stocca running than before?",
+      "unreachable": "Database not reachable ({code})",
+      "unmanaged": "No migration history found",
+      "apply": "{count, plural, one {Apply migration} other {Apply # migrations}}",
+      "confirmTitle": "{count, plural, one {Apply the migration?} other {Apply # migrations?}}",
+      "confirmDescription": "Migrations change the tables and cannot be undone automatically. Back up the database first.",
+      "confirm": "Apply",
+      "migrated": "{count, plural, =0 {No migration applied} one {Migration applied} other {# migrations applied}}",
+      "migrateFailed": "Migrations failed",
+      "migrateOutput": "Migration output",
+      "busy": "Another database operation is running.",
+      "cliMissing": "The Prisma CLI was not found. Set PRISMA_CLI to the path of prisma/build/index.js.",
+      "inSync": "Tables match the schema",
+      "inSyncHint": "Tables, columns and indexes match the schema of this version exactly.",
+      "drift": "Differences from the schema found",
+      "driftHint": "The database was changed outside of stocca or a migration is missing. The list shows what differs.",
+      "checkFailed": "Check failed",
+      "checkFailedHint": "The comparison with the schema could not be run. The server log has the details.",
+      "checkedAt": "Checked {time}",
+      "differences": "Differences",
+      "output": "Output",
+      "states": {
+        "applied": "applied",
+        "pending": "pending",
+        "failed": "failed",
+        "modified": "modified",
+        "unknown": "unknown"
+      },
+      "notice": {
+        "title": "Database update",
+        "pending": "{count, plural, one {One migration has} other {# migrations have}} not been applied yet.",
+        "failed": "{count, plural, one {One migration has} other {# migrations have}} failed.",
+        "link": "Go to settings"
+      }
     },
     "rateLimit": {
       "title": "Rate limits",

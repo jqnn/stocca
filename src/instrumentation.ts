@@ -5,11 +5,16 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
+  // The schema is never migrated automatically: the setup page creates it on
+  // the first start, the admin settings apply later migrations.
+  const { logDatabaseState } = await import("~/server/database/startup");
+  await logDatabaseState();
+
   if (process.env.DEMO === "true") {
-    // demo data is replaced periodically; no directory sync, retention or
-    // low-stock emails
-    const { startDemoResetScheduler } = await import("~/server/demo/scheduler");
-    startDemoResetScheduler();
+    // resets the demo data now and then periodically; no directory sync,
+    // retention or low-stock emails
+    const { startDemo } = await import("~/server/demo/scheduler");
+    await startDemo();
     return;
   }
 
