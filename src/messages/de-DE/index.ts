@@ -9,6 +9,7 @@ import homeLocale from "./home.json";
 import mailLocale from "./mail.json";
 import inventoryLocale from "./inventory.json";
 import demoLocale from "./demo.json";
+import setupLocale from "./setup.json";
 
 const messages = {
   common: commonLocale,
@@ -22,6 +23,7 @@ const messages = {
   mail: mailLocale,
   inventory: inventoryLocale,
   demo: demoLocale,
+  setup: setupLocale,
 };
 
 export default messages;

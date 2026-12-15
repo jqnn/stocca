@@ -43,22 +43,22 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
   bun install --frozen-lockfile
 
 # ---------------------------------------------------------------------------
-# builder: build the Next.js standalone server and the seed script
+# builder: build the Next.js standalone server
 # ---------------------------------------------------------------------------
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV SKIP_ENV_VALIDATION=1
-# The seed is bundled to plain JS (no tsx at runtime). Native modules stay
-# external (e.g. @node-rs/argon2); the @node-rs directory is created so the
-# COPY in the app stage also works while no such module is installed.
+# The @node-rs directory is created so the COPY in the app stage also works
+# while no such native module is installed.
 RUN bun run build \
-  && bun run db:seed:build \
   && mkdir -p node_modules/@node-rs
 
 # ---------------------------------------------------------------------------
 # prisma-cli: a minimal, production-only install of the Prisma CLI (same
-# version as locked in bun.lock) for `prisma migrate deploy` at startup
+# version as locked in bun.lock). The app runs it to apply migrations on start
+# and for the database section of the admin settings (`migrate deploy`,
+# `migrate diff`).
 # ---------------------------------------------------------------------------
 FROM base AS prisma-cli
 WORKDIR /opt/prisma-cli
@@ -82,14 +82,13 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 
-# Prisma client + query engine (also used by the seed and the entrypoint)
+# Prisma client + query engine
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/node_modules/@prisma/client ./node_modules/@prisma/client
 COPY --from=builder /app/node_modules/@node-rs ./node_modules/@node-rs
 
 COPY --from=builder /app/prisma/schema.prisma ./prisma/schema.prisma
 COPY --from=builder /app/prisma/migrations ./prisma/migrations
-COPY --from=builder /app/dist/seed.mjs ./dist/seed.mjs
 COPY --chmod=0755 docker-entrypoint.sh ./docker-entrypoint.sh
 
 # Prune what is never loaded at runtime:
@@ -120,7 +119,8 @@ ENV NODE_ENV=production \
   HOSTNAME=0.0.0.0 \
   NEXT_TELEMETRY_DISABLED=1 \
   CHECKPOINT_DISABLE=1 \
-  PRISMA_HIDE_UPDATE_MESSAGE=1
+  PRISMA_HIDE_UPDATE_MESSAGE=1 \
+  PRISMA_CLI=/opt/prisma-cli/node_modules/prisma/build/index.js
 
 COPY --from=prisma-cli /opt/prisma-cli /opt/prisma-cli
 COPY --from=app --chown=node:node /out ./

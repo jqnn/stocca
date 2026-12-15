@@ -20,7 +20,13 @@ Die fachliche Spezifikation steht in [`docs/SPEC.md`](docs/SPEC.md).
 
 ### 🔧 Einrichtung nach dem ersten Start
 
-Als `admin` anmelden und unter **Einstellungen** prüfen:
+Beim Start wendet stocca ausstehende Migrationen automatisch an und legt so beim ersten Start alle Tabellen an. stocca richtet nur eine leere Datenbank ein; enthält sie schon fremde Tabellen, wird nichts migriert.
+
+Solange es noch keinen Benutzer gibt, leitet stocca auf die Seite **`/setup`** weiter. Dort legt man das erste Administratorkonto an (Benutzername, Passwort und optional E-Mail) und ist danach angemeldet. Im Demo-Modus entfällt das: die Demodaten werden beim Start geladen, und man landet direkt auf der Anmeldeseite.
+
+Sobald ein Benutzer existiert, ist `/setup` dauerhaft geschlossen. Bis dahin ist die Seite für jeden erreichbar, der die Instanz erreicht: die Einrichtung also direkt nach dem Start abschließen.
+
+Danach unter **Einstellungen** prüfen:
 
 1. **Artikel & Buchungen:** Barcode-Präfix (Standard `IT-`) und Storno-Zeitfenster für Mitarbeiter. Ein neues Präfix gilt nur für neue Artikel.
 2. **Etiketten:** Maße des Bogens und des Einzeletiketts. Mit *Testbogen* lässt sich ein PDF mit Rahmen drucken, um die Maße am Drucker zu prüfen. Im Druckdialog „Tatsächliche Größe“ (100 %) wählen.
@@ -36,10 +42,8 @@ Voraussetzungen: [Bun](https://bun.sh) (Paketmanager) und Node.js 22 oder neuer 
 git clone https://github.com/jqnn/stocca
 cd stocca
 bun install
-cp .env.example .env   # AUTH_SECRET, DATABASE_URL und ADMIN_PASSWORD setzen
-bun run db:migrate
-bun run db:seed
-bun run dev
+cp .env.example .env   # AUTH_SECRET und DATABASE_URL setzen
+bun run dev            # danach http://localhost:3000/setup öffnen
 ```
 
 #### 🧾 Umgebungsvariablen
@@ -50,9 +54,12 @@ bun run dev
 | `DATABASE_URL`     |      ✅      | Verbindung zur MySQL/MariaDB-Datenbank (Sonderzeichen im Passwort URL-kodieren).                               | `mysql://user:passwort@host:port/stocca`   |
 | `AUTH_URL`         |      ❌      | Öffentliche Basis-URL von stocca. In Produktion empfohlen.                                                      | `https://stocca.example.com`               |
 | `AUTH_TRUST_HOST`  |      ❌      | `X-Forwarded-*`-Headern eines Reverse Proxys vertrauen.                                                         | `true`                                     |
-| `ADMIN_PASSWORD`   |      ❌      | Passwort des Kontos `admin`. Beim ersten Start nötig, um es anzulegen; wenn gesetzt, bei jedem Start zurückgesetzt. | `sehr_sicheres_passwort`               |
+| `ADMIN_PASSWORD`   |      ❌      | Nur mit `DEMO=true`: Passwort des Kontos `admin` der Demodaten. Sonst wird der Administrator auf `/setup` angelegt. | `admin1234`                            |
 | `DEMO`             |      ❌      | Demo-Modus. ⚠️ `true` **ersetzt bei jedem Start und jedem Reset alle Daten durch Beispieldaten** – nur für öffentliche Demos! Siehe „Demo-Modus“ unten. | `false` |
 | `DEMO_PASSWORD`    |      ❌      | Passwort des Kontos `demo` (nur mit `DEMO=true`).                                                               | `demo1234`                                 |
+| `SKIP_MIGRATIONS`  |      ❌      | `true` startet ohne ausstehende Migrationen anzuwenden (dann unter Einstellungen → Datenbank anwenden).        | `false`                                    |
+| `DB_WAIT_RETRIES`  |      ❌      | Wie oft stocca beim Start versucht, die Datenbank zu erreichen (alle 2 s).                                     | `30`                                       |
+| `PRISMA_CLI`       |      ❌      | Pfad zur Prisma-CLI (`prisma/build/index.js`), mit der stocca Migrationen anwendet. Im Docker-Image gesetzt; lokal wird `node_modules/prisma` genutzt. | `/opt/prisma-cli/node_modules/prisma/build/index.js` |
 | `DEMO_RESET_INTERVAL` |   ❌      | Minuten zwischen zwei automatischen Resets der Demodaten (nur mit `DEMO=true`, `0` = nur beim Start).           | `60`                                       |
 | `DEMO_LOCALE`      |      ❌      | Sprache der Beispieldaten: `en-US` oder `de-DE` (nur mit `DEMO=true`).                                          | `de-DE`                                    |
 | `TZ`               |      ❌      | Zeitzone des Servers. Gilt für die Uhrzeit der täglichen E-Mail, Journaldaten und CSV-Exporte. Compose-Standard: `Europe/Berlin`. | `Europe/Berlin` |
@@ -61,20 +68,25 @@ bun run dev
 
 #### 🗄️ Datenbankschema & Migrationen
 
+stocca wendet ausstehende Migrationen bei jedem Start automatisch an (`prisma migrate deploy`, löscht nie Daten) und wartet dafür bis zu `DB_WAIT_RETRIES` × 2 s auf die Datenbank. Mit `SKIP_MIGRATIONS=true` startet stocca ohne zu migrieren. Unter **Einstellungen → Datenbank** zeigt stocca jede Migration mit ihrem Zustand (angewendet, ausstehend, fehlgeschlagen, verändert, unbekannt), und **Integrität prüfen** vergleicht die tatsächlichen Tabellen mit `prisma/schema.prisma` (`prisma migrate diff`, nur lesend). Stehen Migrationen aus (z. B. mit `SKIP_MIGRATIONS=true`), weist die Seitenleiste Administratoren darauf hin, und sie lassen sich dort anwenden. Vor Updates eine Sicherung der Datenbank anlegen.
+
 | Befehl                | Zweck                                                                                       |
 |-----------------------|---------------------------------------------------------------------------------------------|
-| `bun run db:migrate`  | Ausstehende Migrationen anwenden (`prisma migrate deploy`). Für Produktion geeignet.        |
+| `bun run db:migrate`  | Ausstehende Migrationen von der Kommandozeile anwenden (`prisma migrate deploy`).           |
 | `bun run db:generate` | Nach einer Änderung an `prisma/schema.prisma` eine neue Migration erzeugen. Nur Entwicklung. |
-| `bun run db:seed`     | Lokale Anmeldemethode und Konto `admin` anlegen (mit `DEMO=true`: Demodaten zurücksetzen).  |
 
 #### 🐳 Docker
 
 ```bash
-cp .env.example .env   # AUTH_SECRET, MARIADB_PASSWORD, ADMIN_PASSWORD (und AUTH_URL) setzen
+cp .env.example .env   # AUTH_SECRET, MARIADB_PASSWORD (und AUTH_URL) setzen
 docker compose up -d
 ```
 
-Bei jedem Start wendet der Container ausstehende Migrationen an, führt den Seed aus und startet dann `node server.js`. Mit `SKIP_MIGRATIONS=true` bzw. `SKIP_SEED=true` lässt sich ein Schritt überspringen.
+Danach `/setup` im Browser öffnen und den Administrator anlegen. Beim Start wartet der Server auf die Datenbank und wendet ausstehende Migrationen an. Nur die Migrationen, ohne den Server zu starten:
+
+```bash
+docker compose run --rm web migrate
+```
 
 Die tägliche E-Mail verschickt der laufende Server selbst; ein Cronjob ist nicht nötig.
 
@@ -85,7 +97,8 @@ Die tägliche E-Mail verschickt der laufende Server selbst; ein Cronjob ist nich
 Mit `DEMO=true` läuft stocca als öffentliche Demo:
 
 - **Beispieldaten:** eine IT-Abteilung mit drei Lagern (plus einem archivierten), Kategorien, IT-Verbrauchsmaterial und einigen Wochen Buchungen (Entnahmen, Wareneingänge, Umbuchungen, eine Inventurkorrektur und ein Storno). Einige Bestände liegen unter dem Mindestbestand, zum Teil schon nachbestellt. Dazu die Konten `admin`, `demo` (Operator, Lagerverwalter im Hauptlager) und drei Beispiel-Kolleg/innen ohne Anmeldung. Die Sprache wird über `DEMO_LOCALE` gesetzt.
-- **Automatischer Reset:** alle Daten werden bei jedem Start und alle `DEMO_RESET_INTERVAL` Minuten ersetzt (an der Uhrzeit ausgerichtet, z. B. zu jeder vollen Stunde). Konten, Lager und Artikel behalten ihre IDs, Besucher bleiben also angemeldet. Verzeichnis-Sync, Audit-Aufräumen und die tägliche E-Mail laufen in der Demo nicht.
+- **Einrichtung:** beim Start werden die Migrationen angewendet und die Demodaten geladen; man landet direkt auf der Anmeldeseite, ohne `/setup`.
+- **Automatischer Reset:** alle Daten werden bei jedem Start und alle `DEMO_RESET_INTERVAL` Minuten ersetzt (nur, wenn keine Migration aussteht) (an der Uhrzeit ausgerichtet, z. B. zu jeder vollen Stunde). Konten, Lager und Artikel behalten ihre IDs, Besucher bleiben also angemeldet. Verzeichnis-Sync, Audit-Aufräumen und die tägliche E-Mail laufen in der Demo nicht.
 - **Anmeldung per Klick:** die Login-Seite zeigt die Konten `demo` und `admin` mit Passwort. In der Seitenleiste läuft ein Countdown bis zum nächsten Reset.
 - **Gesperrt**, weil Besucher es missbrauchen könnten:
   - Artikelfotos und Bestelllinks hinzufügen (wären für alle Besucher sichtbar); die Bestelllinks der Beispieldaten bleiben.
@@ -131,7 +144,13 @@ The functional specification (in German) is in [`docs/SPEC.md`](docs/SPEC.md).
 
 ### 🔧 Setup after the first start
 
-Sign in as `admin` and check **Settings**:
+On start, stocca applies pending migrations automatically, so the first start creates all tables. stocca only sets up an empty database; if it already has other tables, nothing is migrated.
+
+While there is no user yet, stocca redirects to **`/setup`**. There you create the first administrator account (user name, password and optionally an email) and are signed in afterwards. Demo mode skips this: the demo data is loaded on start and you land on the sign-in page right away.
+
+As soon as a user exists, `/setup` is closed for good. Until then anyone who can reach the instance can open it, so finish the setup right after the first start.
+
+Then check **Settings**:
 
 1. **Items & bookings:** barcode prefix (default `IT-`) and the undo window for staff. A new prefix applies only to new items.
 2. **Labels:** sizes of the sheet and the single label. *Test sheet* prints a PDF with frames so you can check the sizes on your printer. Print at "Actual size" (100 %).
@@ -147,11 +166,11 @@ Requires [Bun](https://bun.sh) (package manager) and Node.js 22 or newer (runtim
 git clone https://github.com/jqnn/stocca
 cd stocca
 bun install
-cp .env.example .env   # set AUTH_SECRET, DATABASE_URL and ADMIN_PASSWORD
-bun run db:migrate
-bun run db:seed
-bun run dev
+cp .env.example .env   # set AUTH_SECRET and DATABASE_URL
+bun run dev            # then open http://localhost:3000/setup
 ```
+
+stocca applies pending migrations on every start (`prisma migrate deploy`, never drops data) and waits up to `DB_WAIT_RETRIES` × 2 s for the database. `SKIP_MIGRATIONS=true` starts without migrating. **Settings → Database** lists every migration with its state (applied, pending, failed, modified, unknown), and **Check integrity** compares the actual tables with `prisma/schema.prisma` (`prisma migrate diff`, read-only). If migrations are pending (e.g. with `SKIP_MIGRATIONS=true`), the sidebar tells administrators and they can apply them there. Back up the database before updates. With Docker, `docker compose run --rm web migrate` only applies the migrations.
 
 The environment variables, database commands and Docker setup are the same as in the German section above. `.env.example` describes every variable. Two of them matter for the inventory features:
 
@@ -168,11 +187,13 @@ With `DEMO=true`, stocca runs as a public demo. ⚠️ It **replaces all data wi
 |-----------------------|--------------------------------------------------------------------------------------|------------|
 | `DEMO`                | Turns demo mode on.                                                                  | `false`    |
 | `DEMO_PASSWORD`       | Password of the `demo` account.                                                      | `demo1234` |
+| `ADMIN_PASSWORD`      | Password of the `admin` account.                                                     | `admin1234`|
 | `DEMO_RESET_INTERVAL` | Minutes between two automatic resets, aligned to the clock. `0` resets on start only. | `60`       |
 | `DEMO_LOCALE`         | Language of the sample data: `en-US` or `de-DE`.                                     | `en-US`    |
 
 - **Sample data:** an IT department with three warehouses (plus an archived one), categories, IT consumables and a few weeks of bookings (withdrawals, receipts, transfers, a stocktaking correction and a reversal). Some stock is below its minimum, part of it already reordered. The accounts are `admin`, `demo` (operator, manager of the main store) and three sample colleagues who cannot sign in.
-- **Automatic reset:** all data is replaced on every start and every `DEMO_RESET_INTERVAL` minutes. Accounts, warehouses and articles keep their ids, so visitors stay signed in. Directory sync, audit log cleanup and the daily email do not run.
+- **Setup:** the migrations are applied and the demo data is loaded on start; you land on the sign-in page right away, without `/setup`.
+- **Automatic reset:** all data is replaced on every start and every `DEMO_RESET_INTERVAL` minutes (unless a migration is pending). Accounts, warehouses and articles keep their ids, so visitors stay signed in. Directory sync, audit log cleanup and the daily email do not run.
 - **One-click sign-in:** the login page shows the `demo` and `admin` accounts with their passwords. The sidebar counts down to the next reset.
 - **Locked**, because visitors could misuse it:
   - adding article photos and order links (every visitor would see them); the order links of the sample data stay,

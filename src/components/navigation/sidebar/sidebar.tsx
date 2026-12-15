@@ -33,6 +33,10 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BrandLogo } from "~/components/brand/brand-mark";
 import { SidebarDemoNotice } from "~/components/navigation/sidebar/sidebar-demo-notice";
+import {
+  type DatabaseNotice,
+  SidebarDatabaseNotice,
+} from "~/components/navigation/sidebar/sidebar-database-notice";
 import { useDemo } from "~/context/DemoProvider";
 
 const data = {
@@ -108,9 +112,12 @@ const data = {
 
 export function SidebarComponent({
   role,
+  databaseNotice,
   ...props
 }: React.ComponentProps<typeof Sidebar> & {
   role: Role;
+  /** Pending or failed migrations; only passed for administrators. */
+  databaseNotice?: DatabaseNotice | null;
 }) {
   const t = useTranslations();
   const { data: session } = useSession();
@@ -155,6 +162,9 @@ export function SidebarComponent({
         )}
       </SidebarContent>
       <SidebarFooter>
+        {isAdmin && databaseNotice && (
+          <SidebarDatabaseNotice notice={databaseNotice} />
+        )}
         {demo && (
           <SidebarDemoNotice resetIntervalMinutes={demo.resetIntervalMinutes} />
         )}

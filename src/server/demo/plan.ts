@@ -1,8 +1,6 @@
 /**
  * Turns the demo data set (`data.ts`) into database rows, without touching
  * the database: the booking journal is generated here, so it can be tested.
- *
- * Relative imports only: bundled into the standalone seed script.
  */
 import { randomUUID } from "node:crypto";
 import type { BookingType, Prisma, WarehouseRole } from "@prisma/client";

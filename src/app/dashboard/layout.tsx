@@ -8,6 +8,19 @@ import { SidebarComponent } from "~/components/navigation/sidebar/sidebar";
 import { api } from "~/trpc/server";
 import { DemoProvider } from "~/context/DemoProvider";
 import { getDemoConfig } from "~/server/demo/config";
+import { inspectDatabaseCached } from "~/server/database/migrations";
+import type { DatabaseNotice } from "~/components/navigation/sidebar/sidebar-database-notice";
+
+/** Pending or failed migrations, or null when there is nothing to do. */
+async function databaseNoticeOf(): Promise<DatabaseNotice | null> {
+  const inspection = await inspectDatabaseCached();
+  if (inspection.state !== "managed") return null;
+  const count = (state: string) =>
+    inspection.migrations.filter((migration) => migration.state === state)
+      .length;
+  const notice = { pending: count("pending"), failed: count("failed") };
+  return notice.pending > 0 || notice.failed > 0 ? notice : null;
+}
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -29,6 +42,8 @@ export default async function DashboardLayout({
   }
 
   const demo = getDemoConfig();
+  const databaseNotice =
+    role === "ADMINISTRATOR" ? await databaseNoticeOf() : null;
 
   return (
     <SessionProvider session={session}>
@@ -40,7 +55,11 @@ export default async function DashboardLayout({
         }
       >
         <SidebarProvider>
-          <SidebarComponent variant="inset" role={role} />
+          <SidebarComponent
+            variant="inset"
+            role={role}
+            databaseNotice={databaseNotice}
+          />
           <SidebarInset className="@container/main">{children}</SidebarInset>
         </SidebarProvider>
       </DemoProvider>

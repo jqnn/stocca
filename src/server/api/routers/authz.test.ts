@@ -177,6 +177,7 @@ describe("authentication", () => {
       "UNAUTHORIZED",
     );
     await expectCode(anon.authMethod.findAll(), "UNAUTHORIZED");
+    await expectCode(anon.database.migrate(), "UNAUTHORIZED");
     expect(db.user.create).not.toHaveBeenCalled();
   });
 
@@ -220,6 +221,10 @@ describe("global admin procedures", () => {
     await expectCode(user.settings.status(), "FORBIDDEN");
     await expectCode(user.settings.syncDirectories(), "FORBIDDEN");
     await expectCode(user.settings.pruneAuditLog(), "FORBIDDEN");
+    // schema state and migrations
+    await expectCode(user.database.status(), "FORBIDDEN");
+    await expectCode(user.database.check(), "FORBIDDEN");
+    await expectCode(user.database.migrate(), "FORBIDDEN");
     expect(db.user.update).not.toHaveBeenCalled();
     expect(db.$transaction).not.toHaveBeenCalled();
   });
@@ -230,6 +235,7 @@ describe("global admin procedures", () => {
       "FORBIDDEN",
     );
     await expectCode(callerFor(OPERATOR).settings.get(), "FORBIDDEN");
+    await expectCode(callerFor(OPERATOR).database.migrate(), "FORBIDDEN");
   });
 
   it("allows administrators", async () => {

@@ -38,9 +38,10 @@ services:
       AUTH_URL: ${AUTH_URL:-}
       AUTH_TRUST_HOST: ${AUTH_TRUST_HOST:-true}
       DATABASE_URL: mysql://stocca:${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env}@mariadb:3306/stocca
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       # Public demo only: replaces ALL data with sample data (see README).
+      # Without it, open /setup after the first start to create the admin.
       DEMO: ${DEMO:-false}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       DEMO_RESET_INTERVAL: ${DEMO_RESET_INTERVAL:-}
       DEMO_LOCALE: ${DEMO_LOCALE:-}

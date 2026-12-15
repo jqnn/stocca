@@ -10,6 +10,7 @@ import { stockRouter } from "~/server/api/routers/stock";
 import { bookingRouter } from "~/server/api/routers/booking";
 import { mailRouter } from "~/server/api/routers/mail";
 import { profileRouter } from "~/server/api/routers/profile";
+import { databaseRouter } from "~/server/api/routers/database";
 
 /**
  * This is the primary router for your server.
@@ -28,6 +29,7 @@ export const appRouter = createTRPCRouter({
   booking: bookingRouter,
   mail: mailRouter,
   profile: profileRouter,
+  database: databaseRouter,
 });
 
 // export type definition of API
