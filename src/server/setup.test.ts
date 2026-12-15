@@ -25,11 +25,9 @@ describe("setupStepOf", () => {
     });
   });
 
-  it("creates the schema of an empty database first", () => {
+  it("reports a missing schema", () => {
     expect(setupStepOf({ state: "empty" }, 0, false)).toEqual({
-      step: "migrate",
-      fresh: true,
-      pending: [],
+      step: "database",
       failed: [],
     });
   });
@@ -39,10 +37,12 @@ describe("setupStepOf", () => {
       step: "admin",
     });
     expect(setupStepOf(managed(["applied", "pending"]), 0, false)).toEqual({
-      step: "migrate",
-      fresh: false,
-      pending: ["m1"],
+      step: "database",
       failed: [],
+    });
+    expect(setupStepOf(managed(["applied", "failed"]), 0, false)).toEqual({
+      step: "database",
+      failed: ["m1"],
     });
   });
 

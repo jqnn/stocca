@@ -40,7 +40,7 @@ async function resetIfSchemaCurrent() {
     console.warn(
       inspection.state === "managed"
         ? "[DEMO] The database has pending or failed migrations; apply them in the admin settings. Demo data not reset."
-        : "[DEMO] The database is not set up yet; open /setup. Demo data not reset.",
+        : "[DEMO] The database is not ready (see the messages above). Demo data not loaded.",
     );
     return;
   }

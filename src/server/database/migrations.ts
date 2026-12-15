@@ -194,7 +194,12 @@ export function prismaErrorCode(error: unknown): string | null {
 }
 
 /** Looks at the database without changing anything. Never throws. */
-export async function inspectDatabase(): Promise<DatabaseInspection> {
+export async function inspectDatabase(
+  options: {
+    /** Skips logging a connection error, e.g. while waiting on start. */
+    quiet?: boolean;
+  } = {},
+): Promise<DatabaseInspection> {
   let tables: string[];
   try {
     const rows = await db.$queryRaw<{ t: string }[]>`
@@ -203,7 +208,9 @@ export async function inspectDatabase(): Promise<DatabaseInspection> {
       WHERE TABLE_SCHEMA = DATABASE()`;
     tables = rows.map(({ t }) => String(t).toLowerCase());
   } catch (error) {
-    console.error("[database] The database cannot be reached:", error);
+    if (!options.quiet) {
+      console.error("[database] The database cannot be reached:", error);
+    }
     return { state: "unreachable", code: prismaErrorCode(error) };
   }
 

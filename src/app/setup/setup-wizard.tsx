@@ -7,13 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Loader2Icon } from "lucide-react";
-import {
-  IconAlertTriangle,
-  IconCheck,
-  IconDatabase,
-  IconRefresh,
-} from "@tabler/icons-react";
-import { cn } from "~/lib/utils";
+import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
 import { authClient } from "~/lib/auth-client";
 import { Button } from "~/components/ui/button";
 import { Form } from "~/components/ui/form";
@@ -30,94 +24,25 @@ import type { SetupStep } from "~/server/setup";
 import {
   type SetupActionResult,
   type SetupError,
+  retrySetupAction,
   setupAdminAction,
-  setupDatabaseAction,
-  setupDemoAction,
 } from "~/app/setup/actions";
 
 type Failure = { error: SetupError; output?: string };
 
-export function SetupWizard({
-  step,
-  demo,
-}: {
-  step: SetupStep;
-  demo: boolean;
-}) {
-  const t = useTranslations("setup");
-  const router = useRouter();
-
-  /** Follows the step an action returned. */
-  const advance = React.useCallback(
-    (next: SetupStep) => {
-      if (next.step === "done") {
-        router.replace("/");
-      } else {
-        router.refresh();
-      }
-    },
-    [router],
-  );
-
-  const current = step.step === "admin" || step.step === "demo" ? 1 : 0;
-  const steps = [
-    t("steps.database"),
-    demo ? t("steps.demo") : t("steps.admin"),
-  ];
-
+/**
+ * The setup page's card: the administrator form, or what keeps the server
+ * from getting there (database not reachable, migrations not applied).
+ */
+export function SetupWizard({ step }: { step: SetupStep }) {
   return (
-    <div className="flex flex-col gap-6">
-      <ol className="grid grid-cols-2 gap-3" aria-label={t("steps.label")}>
-        {steps.map((label, index) => {
-          const done = index < current;
-          const active = index === current;
-          return (
-            <li
-              key={label}
-              aria-current={active ? "step" : undefined}
-              className={cn(
-                "flex items-center gap-3 border-t-2 pt-3 text-sm",
-                active || done ? "border-primary" : "border-border",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums",
-                  done && "bg-primary text-primary-foreground",
-                  active && "bg-primary/10 text-primary",
-                  !done && !active && "bg-muted text-muted-foreground",
-                )}
-              >
-                {done ? (
-                  <IconCheck className="size-3.5" aria-hidden="true" />
-                ) : (
-                  index + 1
-                )}
-              </span>
-              <span
-                className={cn(
-                  "font-medium",
-                  !active && !done && "text-muted-foreground",
-                )}
-              >
-                {label}
-                {done && <span className="sr-only"> ({t("steps.done")})</span>}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-
-      <section className="bg-card rounded-xl border p-5 shadow-xs sm:p-6">
-        {step.step === "unreachable" && <UnreachableStep code={step.code} />}
-        {step.step === "foreign" && <ForeignStep />}
-        {step.step === "migrate" && (
-          <MigrateStep step={step} demo={demo} onDone={advance} />
-        )}
-        {step.step === "admin" && <AdminStep />}
-        {step.step === "demo" && <DemoStep onDone={advance} />}
-      </section>
-    </div>
+    <section className="bg-card rounded-xl border p-5 shadow-xs sm:p-6">
+      {step.step === "unreachable" && <UnreachableStep code={step.code} />}
+      {step.step === "foreign" && <ForeignStep />}
+      {step.step === "database" && <DatabaseStep failed={step.failed} />}
+      {step.step === "demo" && <DemoStep />}
+      {step.step === "admin" && <AdminStep />}
+    </section>
   );
 }
 
@@ -173,7 +98,7 @@ function Output({ output }: { output?: string }) {
   const t = useTranslations("setup");
   if (!output) return null;
   return (
-    <details className="group text-sm">
+    <details className="text-sm">
       <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">
         {t("output")}
       </summary>
@@ -195,26 +120,62 @@ function FailureMessage({ failure }: { failure: Failure | null }) {
   );
 }
 
-function RetryButton() {
+/**
+ * Retries what the server start could not finish (migrations, demo data)
+ * and moves on to the next step.
+ */
+function RetryButton({
+  label,
+  variant = "outline",
+}: {
+  label?: string;
+  variant?: "outline" | "default";
+}) {
   const t = useTranslations("setup");
   const router = useRouter();
-  const [pending, startTransition] = React.useTransition();
+  const [pending, setPending] = React.useState(false);
+  const [failure, setFailure] = React.useState<Failure | null>(null);
+
+  const run = async () => {
+    setPending(true);
+    setFailure(null);
+    let result: SetupActionResult;
+    try {
+      result = await retrySetupAction();
+    } catch {
+      result = { ok: false, error: "unknown" };
+    }
+    if (!result.ok) {
+      setFailure(result);
+      setPending(false);
+      return;
+    }
+    if (result.step.step === "done") {
+      router.replace("/");
+    } else {
+      router.refresh();
+    }
+    setPending(false);
+  };
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      className="self-start"
-      disabled={pending}
-      onClick={() => startTransition(() => router.refresh())}
-    >
-      {pending ? (
-        <Loader2Icon className="animate-spin" aria-hidden="true" />
-      ) : (
-        <IconRefresh aria-hidden="true" />
-      )}
-      {t("retry")}
-    </Button>
+    <>
+      <FailureMessage failure={failure} />
+      <Button
+        type="button"
+        variant={variant}
+        className="self-start"
+        disabled={pending}
+        onClick={() => void run()}
+      >
+        {pending ? (
+          <Loader2Icon className="animate-spin" aria-hidden="true" />
+        ) : (
+          <IconRefresh aria-hidden="true" />
+        )}
+        {label ?? t("retry")}
+      </Button>
+    </>
   );
 }
 
@@ -257,132 +218,39 @@ function ForeignStep() {
   );
 }
 
-function MigrateStep({
-  step,
-  demo,
-  onDone,
-}: {
-  step: Extract<SetupStep, { step: "migrate" }>;
-  demo: boolean;
-  onDone: (next: SetupStep) => void;
-}) {
+function DatabaseStep({ failed }: { failed: string[] }) {
   const t = useTranslations("setup");
-  const [pending, setPending] = React.useState(false);
-  const [failure, setFailure] = React.useState<Failure | null>(null);
-
-  const run = async () => {
-    setPending(true);
-    setFailure(null);
-    let result: SetupActionResult;
-    try {
-      result = await setupDatabaseAction();
-    } catch {
-      result = { ok: false, error: "unknown" };
-    }
-    if (result.ok) {
-      onDone(result.step);
-      // keep the button busy while the next step loads
-      return;
-    }
-    setFailure(result);
-    setPending(false);
-  };
-
   return (
     <div className="flex flex-col gap-5">
-      <StepHeading
-        title={t("migrate.title")}
-        description={
-          step.fresh
-            ? t("migrate.fresh")
-            : t("migrate.pending", { count: step.pending.length })
-        }
-      />
-
-      {step.failed.length > 0 && (
-        <Problem title={t("migrate.failedTitle")}>
-          <p>{t("migrate.failedHint")}</p>
+      <StepHeading title={t("database.title")} />
+      {failed.length > 0 ? (
+        <Problem title={t("database.failedProblem")}>
+          <p>{t("database.failedHint")}</p>
           <ul className="mt-1 font-mono text-xs">
-            {step.failed.map((name) => (
+            {failed.map((name) => (
               <li key={name}>{name}</li>
             ))}
           </ul>
         </Problem>
+      ) : (
+        <Problem title={t("database.problem")}>
+          <p>{t("database.hint")}</p>
+        </Problem>
       )}
-
-      {step.pending.length > 0 && (
-        <ul className="divide-y rounded-lg border text-sm">
-          {step.pending.map((name) => (
-            <li key={name} className="flex items-center gap-2 px-3 py-2">
-              <IconDatabase
-                className="text-muted-foreground size-4 shrink-0"
-                aria-hidden="true"
-              />
-              <code className="truncate font-mono text-xs">{name}</code>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <FailureMessage failure={failure} />
-
-      <Button
-        type="button"
-        size="lg"
-        className="self-start"
-        disabled={pending}
-        onClick={() => void run()}
-      >
-        {pending && <Loader2Icon className="animate-spin" aria-hidden="true" />}
-        {pending
-          ? t("migrate.running")
-          : demo
-            ? t("migrate.submitDemo")
-            : t("migrate.submit")}
-      </Button>
+      <RetryButton />
     </div>
   );
 }
 
-function DemoStep({ onDone }: { onDone: (next: SetupStep) => void }) {
+function DemoStep() {
   const t = useTranslations("setup");
-  const [pending, setPending] = React.useState(false);
-  const [failure, setFailure] = React.useState<Failure | null>(null);
-
-  const run = async () => {
-    setPending(true);
-    setFailure(null);
-    let result: SetupActionResult;
-    try {
-      result = await setupDemoAction();
-    } catch {
-      result = { ok: false, error: "unknown" };
-    }
-    if (result.ok) {
-      onDone(result.step);
-      return;
-    }
-    setFailure(result);
-    setPending(false);
-  };
-
   return (
     <div className="flex flex-col gap-5">
       <StepHeading
         title={t("demo.title")}
         description={t("demo.description")}
       />
-      <FailureMessage failure={failure} />
-      <Button
-        type="button"
-        size="lg"
-        className="self-start"
-        disabled={pending}
-        onClick={() => void run()}
-      >
-        {pending && <Loader2Icon className="animate-spin" aria-hidden="true" />}
-        {t("demo.submit")}
-      </Button>
+      <RetryButton label={t("demo.submit")} variant="default" />
     </div>
   );
 }

@@ -1,10 +1,11 @@
 /**
- * First start: the setup page (`/setup`) creates the database schema and the
- * first administrator (on demo instances: loads the demo data instead).
+ * First start: the server applies the migrations on start (see
+ * `~/server/database/startup`), then the setup page (`/setup`) creates the
+ * first administrator. Demo instances load the demo data on start instead
+ * and never need the setup page.
  *
  * Setup counts as done as soon as the database has a migration history and
- * at least one user. From then on `/setup` is closed for good; later
- * migrations are applied in the admin settings.
+ * at least one user. From then on `/setup` is closed for good.
  */
 import "server-only";
 
@@ -29,12 +30,13 @@ export type SetupStep =
   | { step: "unreachable"; code: string | null }
   /** The database has tables that stocca did not create. */
   | { step: "foreign" }
+  /**
+   * The schema is missing or incomplete: the migrations on start did not run
+   * or failed.
+   */
   | {
-      step: "migrate";
-      /** True for an empty database. */
-      fresh: boolean;
-      pending: string[];
-      /** Migrations that failed earlier and need manual repair. */
+      step: "database";
+      /** Migrations that failed and need manual repair. */
       failed: string[];
     }
   /** Schema is ready; the first administrator is missing. */
@@ -68,19 +70,17 @@ export function setupStepOf(
     case "foreign":
       return { step: "foreign" };
     case "empty":
-      return { step: "migrate", fresh: true, pending: [], failed: [] };
+      return { step: "database", failed: [] };
     case "managed": {
       // an instance in use: pending migrations belong to the admin settings
       if (users > 0) return { step: "done" };
-      const pending = inspection.migrations
-        .filter((migration) => migration.state === "pending")
-        .map((migration) => migration.name);
       const failed = inspection.migrations
         .filter((migration) => migration.state === "failed")
         .map((migration) => migration.name);
-      if (pending.length > 0 || failed.length > 0) {
-        return { step: "migrate", fresh: false, pending, failed };
-      }
+      const pending = inspection.migrations.some(
+        (migration) => migration.state === "pending",
+      );
+      if (pending || failed.length > 0) return { step: "database", failed };
       return { step: demo ? "demo" : "admin" };
     }
   }
@@ -108,7 +108,7 @@ export class SetupClosedError extends Error {
   }
 }
 
-export type SetupMigrationResult = {
+export type SetupRetryResult = {
   ok: boolean;
   /** Output of `prisma migrate deploy`, shown when it failed. */
   output: string;
@@ -116,33 +116,28 @@ export type SetupMigrationResult = {
 };
 
 /**
- * Creates the schema (applies all migrations). On demo instances it also
- * loads the demo data, which completes the setup.
+ * Repeats what the server start does when it did not get through, e.g.
+ * because the database came up later: applies pending migrations and, on
+ * demo instances, loads the demo data. Only while no user exists.
  */
-export async function runSetupMigrations(): Promise<SetupMigrationResult> {
+export async function retrySetup(): Promise<SetupRetryResult> {
   return withDatabaseLock(async () => {
-    const current = await getSetupStep();
-    if (current.step !== "migrate") throw new SetupClosedError();
+    let step = await getSetupStep();
+    if (step.step === "done") throw new SetupClosedError();
 
-    const run = await applyMigrations();
-    if (!run.ok) {
-      return { ok: false, output: run.output, step: await getSetupStep() };
+    let output = "";
+    // failed migrations need manual repair; `migrate deploy` would refuse
+    if (step.step === "database" && step.failed.length === 0) {
+      const run = await applyMigrations();
+      output = run.output;
+      step = await getSetupStep();
+      if (!run.ok) return { ok: false, output, step };
     }
-
-    if (isDemoMode() && (await getSetupStep()).step === "demo") {
+    if (step.step === "demo") {
       await resetDemoData();
+      step = await getSetupStep();
     }
-    return { ok: true, output: run.output, step: await getSetupStep() };
-  });
-}
-
-/** Demo instances whose schema exists but whose data was never loaded. */
-export async function loadDemoData(): Promise<SetupStep> {
-  return withDatabaseLock(async () => {
-    const current = await getSetupStep();
-    if (current.step !== "demo") throw new SetupClosedError();
-    await resetDemoData();
-    return getSetupStep();
+    return { ok: true, output, step };
   });
 }
 

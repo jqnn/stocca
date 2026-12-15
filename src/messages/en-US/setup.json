@@ -2,16 +2,9 @@
   "metaTitle": "Setup",
   "eyebrow": "First-time setup",
   "title": "Welcome to stocca",
-  "description": "Two steps to go: set up the database and create the first administrator account.",
-  "descriptionDemo": "This instance runs in demo mode. Once the database is set up, the sample data is loaded.",
-  "steps": {
-    "label": "Setup steps",
-    "database": "Database",
-    "admin": "Administrator",
-    "demo": "Demo data",
-    "done": "done"
-  },
-  "retry": "Check again",
+  "description": "Create the first administrator account. You sign in with it and set up users, warehouses and settings.",
+  "descriptionDemo": "This instance runs in demo mode. The sample data is loaded on start; that has not worked yet.",
+  "retry": "Try again",
   "output": "Show output",
   "unreachable": {
     "title": "Database not reachable",
@@ -29,15 +22,12 @@
     "problem": "The database has tables, but no stocca migration history.",
     "hint": "stocca only sets up empty databases, so it never changes someone else's data. Point DATABASE_URL to an empty database."
   },
-  "migrate": {
-    "title": "Set up the database",
-    "fresh": "The database is empty. stocca now creates all tables.",
-    "pending": "{count, plural, one {One migration has} other {# migrations have}} not been applied yet.",
-    "failedTitle": "An earlier migration failed",
-    "failedHint": "It has to be repaired by hand first (prisma migrate resolve); then the setup can continue.",
-    "submit": "Set up database",
-    "submitDemo": "Set up database and load demo data",
-    "running": "Setting up …"
+  "database": {
+    "title": "Database not ready",
+    "problem": "The database migrations were not applied on start.",
+    "hint": "The server log has the reason. “Try again” applies them now.",
+    "failedProblem": "A migration failed.",
+    "failedHint": "It has to be repaired by hand first (prisma migrate resolve). Then restart the server."
   },
   "admin": {
     "title": "Create the administrator",
@@ -49,7 +39,7 @@
   },
   "demo": {
     "title": "Load demo data",
-    "description": "The database is set up. Now the sample data and the accounts admin and demo are created.",
+    "description": "The database is ready, but the demo data was not loaded on start.",
     "submit": "Load demo data"
   },
   "errors": {

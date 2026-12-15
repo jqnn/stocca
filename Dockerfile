@@ -56,8 +56,9 @@ RUN bun run build \
 
 # ---------------------------------------------------------------------------
 # prisma-cli: a minimal, production-only install of the Prisma CLI (same
-# version as locked in bun.lock). The app runs it for the setup page and the
-# database section of the admin settings (`migrate deploy`, `migrate diff`).
+# version as locked in bun.lock). The app runs it to apply migrations on start
+# and for the database section of the admin settings (`migrate deploy`,
+# `migrate diff`).
 # ---------------------------------------------------------------------------
 FROM base AS prisma-cli
 WORKDIR /opt/prisma-cli

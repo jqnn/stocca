@@ -7,8 +7,7 @@ import {
 } from "~/server/database/migrations";
 import {
   createInitialAdmin,
-  loadDemoData,
-  runSetupMigrations,
+  retrySetup,
   SetupClosedError,
   type SetupStep,
 } from "~/server/setup";
@@ -38,16 +37,20 @@ export type SetupActionResult =
 function failure(error: unknown): SetupActionResult {
   if (error instanceof SetupClosedError) return { ok: false, error: "closed" };
   if (error instanceof DatabaseBusyError) return { ok: false, error: "busy" };
-  if (error instanceof PrismaCliMissingError)
+  if (error instanceof PrismaCliMissingError) {
     return { ok: false, error: "cli" };
+  }
   console.error("[setup] Setup action failed:", error);
   return { ok: false, error: "unknown" };
 }
 
-/** Step 1: creates the database schema (demo: also loads the demo data). */
-export async function setupDatabaseAction(): Promise<SetupActionResult> {
+/**
+ * Retries what the server start could not finish: applying the migrations
+ * and, on demo instances, loading the demo data.
+ */
+export async function retrySetupAction(): Promise<SetupActionResult> {
   try {
-    const result = await runSetupMigrations();
+    const result = await retrySetup();
     if (!result.ok) {
       return { ok: false, error: "failed", output: result.output };
     }
@@ -57,16 +60,7 @@ export async function setupDatabaseAction(): Promise<SetupActionResult> {
   }
 }
 
-/** Demo step 2: loads the demo data. */
-export async function setupDemoAction(): Promise<SetupActionResult> {
-  try {
-    return { ok: true, step: await loadDemoData() };
-  } catch (error) {
-    return failure(error);
-  }
-}
-
-/** Step 2: creates the first administrator. */
+/** Creates the first administrator. */
 export async function setupAdminAction(
   input: unknown,
 ): Promise<SetupActionResult> {

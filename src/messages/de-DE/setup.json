@@ -2,16 +2,9 @@
   "metaTitle": "Einrichtung",
   "eyebrow": "Ersteinrichtung",
   "title": "Willkommen bei stocca",
-  "description": "Noch zwei Schritte: Datenbank einrichten und das erste Administratorkonto anlegen.",
-  "descriptionDemo": "Diese Instanz läuft im Demo-Modus. Nach dem Einrichten der Datenbank werden die Beispieldaten geladen.",
-  "steps": {
-    "label": "Schritte der Einrichtung",
-    "database": "Datenbank",
-    "admin": "Administrator",
-    "demo": "Demodaten",
-    "done": "erledigt"
-  },
-  "retry": "Erneut prüfen",
+  "description": "Lege das erste Administratorkonto an. Damit meldest du dich an und richtest Benutzer, Lager und Einstellungen ein.",
+  "descriptionDemo": "Diese Instanz läuft im Demo-Modus. Die Beispieldaten werden beim Start geladen; das hat noch nicht geklappt.",
+  "retry": "Erneut versuchen",
   "output": "Ausgabe anzeigen",
   "unreachable": {
     "title": "Datenbank nicht erreichbar",
@@ -29,15 +22,12 @@
     "problem": "Die Datenbank enthält Tabellen, aber keine Migrationshistorie von stocca.",
     "hint": "stocca richtet nur leere Datenbanken ein, damit keine fremden Daten verändert werden. Gib in DATABASE_URL eine leere Datenbank an."
   },
-  "migrate": {
-    "title": "Datenbank einrichten",
-    "fresh": "Die Datenbank ist leer. stocca legt jetzt alle Tabellen an.",
-    "pending": "{count, plural, one {Eine Migration ist} other {# Migrationen sind}} noch nicht angewendet.",
-    "failedTitle": "Eine frühere Migration ist fehlgeschlagen",
-    "failedHint": "Sie muss erst von Hand repariert werden (prisma migrate resolve), dann lässt sich die Einrichtung fortsetzen.",
-    "submit": "Datenbank einrichten",
-    "submitDemo": "Datenbank einrichten und Demodaten laden",
-    "running": "Wird eingerichtet …"
+  "database": {
+    "title": "Datenbank nicht bereit",
+    "problem": "Die Datenbank-Migrationen wurden beim Start nicht angewendet.",
+    "hint": "Der Grund steht im Server-Log. „Erneut versuchen“ wendet sie jetzt an.",
+    "failedProblem": "Eine Migration ist fehlgeschlagen.",
+    "failedHint": "Sie muss erst von Hand repariert werden (prisma migrate resolve). Danach den Server neu starten."
   },
   "admin": {
     "title": "Administrator anlegen",
@@ -49,7 +39,7 @@
   },
   "demo": {
     "title": "Demodaten laden",
-    "description": "Die Datenbank ist eingerichtet. Jetzt werden die Beispieldaten und die Konten admin und demo angelegt.",
+    "description": "Die Datenbank ist bereit, aber die Demodaten wurden beim Start nicht geladen.",
     "submit": "Demodaten laden"
   },
   "errors": {

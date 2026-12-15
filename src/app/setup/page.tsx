@@ -14,7 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * First start: creates the database schema and the first administrator.
+ * First start: creates the first administrator. The server applies the
+ * migrations on start; this page only shows when that did not work.
  * Closed for good once a user exists.
  */
 export default async function SetupPage() {
@@ -41,7 +42,7 @@ export default async function SetupPage() {
           </p>
         </header>
 
-        <SetupWizard step={step} demo={demo} />
+        <SetupWizard step={step} />
       </div>
     </main>
   );
