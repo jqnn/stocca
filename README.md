@@ -8,6 +8,8 @@
 
 Die fachliche Spezifikation steht in [`docs/SPEC.md`](docs/SPEC.md).
 
+🚀 **Demo:** [stocca.alytic.de](https://stocca.alytic.de) (Anmeldung per Klick, die Daten werden regelmäßig zurückgesetzt)
+
 ### ✨ Funktionen
 
 - **Artikel:** globaler Katalog mit Kategorie, Einheit, Hersteller, Lieferant, Bestelllink und Bild. Artikel werden deaktiviert, nicht gelöscht.
@@ -139,6 +141,8 @@ TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca bunx vitest run booki
 **stocca** is an inventory system for an IT department's consumables: cables, adapters, mice, toner and the like. Stock is kept per item and warehouse and booked by barcode, with a hand scanner or a phone camera.
 
 The functional specification (in German) is in [`docs/SPEC.md`](docs/SPEC.md).
+
+🚀 **Demo:** [stocca.alytic.de](https://stocca.alytic.de) (one-click sign-in, the data is reset regularly)
 
 ### ✨ Features
 
