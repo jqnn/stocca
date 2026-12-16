@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
@@ -338,6 +339,41 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
         </Section>
 
         <DatabaseSettings />
+
+        <div id="api" className="scroll-mt-20">
+          <Section
+            title={t("admin.settings.api.title")}
+            description={t("admin.settings.api.description")}
+            actions={
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/dashboard/api-keys">
+                  {t("admin.settings.api.keys")}
+                </Link>
+              </Button>
+            }
+          >
+            <Panel className="divide-y">
+              <SwitchSetting
+                control={control}
+                name="apiEnabled"
+                label={t("admin.settings.api.enabled")}
+                description={t("admin.settings.api.enabledHint")}
+                disabled={demo}
+              />
+              <NumberSetting
+                control={control}
+                name="apiRateLimitPerMinute"
+                label={t("admin.settings.api.rateLimit")}
+                description={t("admin.settings.api.rateLimitHint")}
+                unit={t("admin.settings.rateLimit.perMinute")}
+                min={0}
+                max={RATE_LIMIT_MAX_PER_MINUTE}
+                disabled={demo}
+                dimmed={values.apiEnabled !== true}
+              />
+            </Panel>
+          </Section>
+        </div>
 
         <Section
           title={t("admin.settings.rateLimit.title")}

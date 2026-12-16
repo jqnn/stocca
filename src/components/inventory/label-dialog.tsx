@@ -26,11 +26,14 @@ export function LabelDialog({
   open,
   setOpen,
   articleIds,
+  kitIds = [],
   onPrinted,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
   articleIds: number[];
+  /** Kit labels, printed after the article labels. */
+  kitIds?: number[];
   onPrinted?: () => void;
 }) {
   const t = useTranslations("inventory.labels");
@@ -52,7 +55,7 @@ export function LabelDialog({
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
-            {t("description", { count: articleIds.length })}
+            {t("description", { count: articleIds.length + kitIds.length })}
           </DialogDescription>
         </DialogHeader>
 
@@ -111,11 +114,17 @@ export function LabelDialog({
           <Button
             onClick={() => {
               window.open(
-                labelUrl(articleIds, format, format === "sheet" ? start : 1),
+                labelUrl(
+                  articleIds,
+                  format,
+                  format === "sheet" ? start : 1,
+                  kitIds,
+                ),
                 "_blank",
                 "noopener",
               );
-              mark.mutate({ ids: articleIds });
+              if (articleIds.length > 0) mark.mutate({ ids: articleIds });
+              else onPrinted?.();
               setOpen(false);
             }}
           >

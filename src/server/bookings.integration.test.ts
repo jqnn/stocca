@@ -31,7 +31,9 @@ describe.skipIf(!url)("bookings (database)", () => {
   beforeAll(async () => {
     const method =
       (await db.authMethod.findFirst({ where: { type: "LOCAL" } })) ??
-      (await db.authMethod.create({ data: { description: `local-${suffix}` } }));
+      (await db.authMethod.create({
+        data: { description: `local-${suffix}` },
+      }));
     userId = (
       await db.user.create({
         data: { userName: `int-${suffix}`, authMethodId: method.id },
@@ -89,7 +91,9 @@ describe.skipIf(!url)("bookings (database)", () => {
     );
     expect(await stockOf(main)).toBe(before - 20);
     // every booking saw its own, distinct stock level
-    const after = results.map((result) => result.stockAfter).sort((a, b) => a - b);
+    const after = results
+      .map((result) => result.stockAfter)
+      .sort((a, b) => a - b);
     expect(new Set(after).size).toBe(20);
     expect(after[0]).toBe(before - 20);
     // negative stock is allowed and flagged
@@ -176,8 +180,64 @@ describe.skipIf(!url)("bookings (database)", () => {
     expect(await stockOf(main)).toBe(30);
   });
 
+  it("stores the recipient as a user or as free text, and the ticket", async () => {
+    const toUser = await book(db, {
+      type: "WITHDRAWAL",
+      articleId,
+      warehouseId: main,
+      quantity: 1,
+      userId,
+      recipientUserId: userId,
+      // a user wins over the free-text name
+      recipientName: "ignored",
+      ticket: "INC-1",
+    });
+    const toName = await book(db, {
+      type: "WITHDRAWAL",
+      articleId,
+      warehouseId: main,
+      quantity: 1,
+      userId,
+      recipientName: "Marketing",
+    });
+    const rows = await db.booking.findMany({
+      where: { id: { in: [toUser.id, toName.id] } },
+      orderBy: { id: "asc" },
+    });
+    expect(rows[0]).toMatchObject({
+      recipientUserId: userId,
+      recipientName: null,
+      ticket: "INC-1",
+    });
+    expect(rows[1]).toMatchObject({
+      recipientUserId: null,
+      recipientName: "Marketing",
+      ticket: null,
+    });
+    await expect(
+      book(db, {
+        type: "WITHDRAWAL",
+        articleId,
+        warehouseId: main,
+        quantity: 1,
+        userId,
+        recipientUserId: 999_999_999,
+      }),
+    ).rejects.toThrow();
+    await db.booking.deleteMany({
+      where: { id: { in: [toUser.id, toName.id] } },
+    });
+    await db.stock.update({
+      where: { articleId_warehouseId: { articleId, warehouseId: main } },
+      data: { quantity: { increment: 2 } },
+    });
+  });
+
   it("refuses bookings in archived warehouses and of inactive articles", async () => {
-    await db.warehouse.update({ where: { id: branch }, data: { archived: true } });
+    await db.warehouse.update({
+      where: { id: branch },
+      data: { archived: true },
+    });
     await expect(
       book(db, {
         type: "RECEIPT",
@@ -188,7 +248,10 @@ describe.skipIf(!url)("bookings (database)", () => {
       }),
     ).rejects.toThrow("WAREHOUSE_ARCHIVED");
 
-    await db.article.update({ where: { id: articleId }, data: { active: false } });
+    await db.article.update({
+      where: { id: articleId },
+      data: { active: false },
+    });
     await expect(
       book(db, {
         type: "WITHDRAWAL",

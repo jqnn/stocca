@@ -11,6 +11,11 @@ import { bookingRouter } from "~/server/api/routers/booking";
 import { mailRouter } from "~/server/api/routers/mail";
 import { profileRouter } from "~/server/api/routers/profile";
 import { databaseRouter } from "~/server/api/routers/database";
+import { stocktakeRouter } from "~/server/api/routers/stocktake";
+import { kitRouter } from "~/server/api/routers/kit";
+import { reservationRouter } from "~/server/api/routers/reservation";
+import { apiKeyRouter } from "~/server/api/routers/api-key";
+import { webhookRouter } from "~/server/api/routers/webhook";
 
 /**
  * This is the primary router for your server.
@@ -30,6 +35,11 @@ export const appRouter = createTRPCRouter({
   mail: mailRouter,
   profile: profileRouter,
   database: databaseRouter,
+  stocktake: stocktakeRouter,
+  kit: kitRouter,
+  reservation: reservationRouter,
+  apiKey: apiKeyRouter,
+  webhook: webhookRouter,
 });
 
 // export type definition of API

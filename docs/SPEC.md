@@ -25,7 +25,7 @@ Stand: 2026-12-13, Ergebnis der Anforderungsklärung.
 - `email` am Benutzer optional (lokal: vom Admin gepflegt, LDAP/AD: aus `mail`).
 - **Demo-Modus** wie in tasca (`DEMO=true`): Beispieldaten, periodischer Reset, Anmeldung per Klick; Artikelfotos/-links, E-Mail, AD/LDAP, Anfragebegrenzung und die Demokonten sind gesperrt.
 - **Nicht übernommen:** Teams, Team-Rollen, Team-Einladungen, Avatar-Upload.
-- **Später:** persönliche API-Keys und REST-API.
+- **Persönliche API-Keys und REST-API** (`/api/v1`, siehe [API.md](API.md)): Schlüssel handeln mit den Rechten ihres Benutzers, optional nur lesend und mit Ablaufdatum; der Admin schaltet die API ein und sieht und widerruft alle Schlüssel.
 
 ### Globale Rollen
 
@@ -96,6 +96,7 @@ Der Bestand wird **nie direkt überschrieben**. Jede Änderung ist eine Buchung 
 | Storno | Verwalter immer; Mitarbeiter bei **eigenen** Buchungen innerhalb von *n* Minuten | Gegenbuchung, nichts wird gelöscht |
 
 - Das Storno-Fenster für Mitarbeiter stellt der Admin ein. `0` bedeutet aus.
+- **Empfänger und Ticket:** Entnahmen haben optional einen Empfänger (Benutzer aus der Liste oder Freitext, z. B. eine Abteilung) und eine Ticketnummer. Das Journal durchsucht Empfänger, Ticket und Kommentar.
 - **Negativer Bestand ist erlaubt**, wird aber mit Warnung und roter Markierung angezeigt.
 
 ## 7. Scan-Ansicht
@@ -109,16 +110,38 @@ Für USB- oder Bluetooth-Scanner (Tastatureingabe, immer fokussiertes Feld) und 
 5. **Rückmeldung** wie „3× HDMI-Kabel entnommen, Bestand 9“ mit **Rückgängig**, solange das Storno-Fenster offen ist. Warnung bei Unterschreitung des Mindestbestands oder negativem Bestand.
 6. **Unbekannter Code** zeigt eine Fehlermeldung. OPERATOR+ bekommen zusätzlich „Artikel mit diesem Code anlegen“.
 
+7. **Empfänger und Ticket** stehen im Entnahme-Modus oben und bleiben für mehrere Scans gesetzt, bis man sie zurücksetzt.
+8. **Sets:** Der Code eines Sets (`SET-00001`) bucht alle Artikel des Sets auf einmal.
+
 Umbuchungen gibt es nur auf der Artikelseite, nicht in der Scan-Ansicht.
+
+## 7a. Inventur per Scan
+
+- Ein Verwalter startet eine Inventur für ein Lager; pro Lager ist höchstens eine offen.
+- Mitarbeiter scannen und zählen (Menge setzen oder addieren). Zu jeder Zählung wird der Bestand in diesem Moment gemerkt.
+- Beim Abschluss (Verwalter, Kommentar Pflicht) bucht stocca je Artikel `gezählt − Bestand bei Zählung` als Korrektur. Buchungen zwischen Zählung und Abschluss bleiben so erhalten. Optional werden nicht gezählte Artikel auf 0 gesetzt.
+
+## 7b. Sets
+
+- Ein Set (z. B. „Arbeitsplatz-Set“) ist eine Liste von Artikeln mit Stückzahl und hat einen eigenen Barcode `SET-xxxxx`. Gepflegt von OPERATOR+.
+- Entnahme oder Zugang eines Sets erzeugt eine Buchung pro Artikel; die Seite zeigt, wie viele komplette Sets je Lager verfügbar sind.
+
+## 7c. Reservierungen
+
+- Für geplante Rollouts: Titel, Lager, Empfänger, Ticket, Fälligkeitsdatum und Artikel (auch über Sets). Anlegen und Ausgeben ab Mitarbeiter.
+- Reservierte Mengen zählen weiter zum Bestand, sind aber nicht mehr verfügbar. Entnahmen bleiben erlaubt und warnen, wenn sie Reserviertes angreifen.
+- **Ausgeben** bucht die ganze Reservierung als Entnahmen auf einmal; Stornieren gibt die Mengen frei.
 
 ## 8. Mindestbestand, Bestellstatus & Benachrichtigung
 
-- **Nachbestellliste** pro Lager: Artikel unter Mindestbestand.
+- **Nachbestellliste** pro Lager: Artikel, deren **verfügbarer** Bestand (Bestand − reserviert) unter dem Mindestbestand liegt.
+- **Zielbestand** (optional, mindestens der Mindestbestand): Die Liste schlägt `Zielbestand − verfügbar` als Bestellmenge vor (ohne Zielbestand: bis zum Mindestbestand).
 - **Bestellstatus**: Ein Artikel lässt sich pro Lager als „bestellt“ markieren, mit Menge, Datum und Benutzer. Er gilt dann nicht mehr als dringend. Der Wareneingang schließt den Status ab.
 - **E-Mail**: eine **tägliche Zusammenfassung** zu einer einstellbaren Uhrzeit (Standard 07:00) an die **Verwalter des Lagers**, die eine E-Mail-Adresse haben. Gemeint sind die ausdrücklich eingetragenen Verwalter; Administratoren, die nur implizit Verwalter sind, bekommen die Mail nicht. Enthalten sind nur Artikel unter Mindestbestand, die **nicht** als bestellt markiert sind. An leeren Tagen geht keine Mail raus.
 - Jeder Benutzer kann die Mail in seinen eigenen Einstellungen abbestellen.
 - **SMTP** wird im Admin-Bereich eingerichtet (Host, Port, TLS, Benutzer, Passwort, Absender), mit Button für eine Testmail. Das Passwort wird gespeichert wie das LDAP-Bind-Passwort.
 - Versand über den periodischen Hintergrundjob (wie `maintenance.ts` bzw. Verzeichnis-Sync in tasca).
+- **Webhooks** (Admin): Ereignisse wie Buchung, Unterschreitung des Mindestbestands, täglicher Bericht, Inventur und Reservierungen gehen an Microsoft Teams (Adaptive Card), Slack oder als signiertes JSON an eigene Dienste, optional nur für ein Lager. In der Demo gesperrt. Details in [API.md](API.md).
 
 ## 9. Übersichten
 
@@ -145,9 +168,10 @@ Kein Import. Die **Erst-Inventur** läuft am PC: Artikel über das normale Formu
 | Lager anlegen ab Rolle | OPERATOR |
 | Storno-Fenster für Mitarbeiter (Minuten, 0 = aus) | z. B. 10 |
 | Uhrzeit der täglichen Zusammenfassung | 07:00 |
+| REST-API eingeschaltet / Anfragen pro Minute und Schlüssel | aus / 120 |
 | SMTP-Konfiguration | – |
 | Etikettenformate (A4-Bogen, Einzeletikett) | Avery 3474 / – |
 
 ## 12. Bewusst nicht enthalten
 
-Seriennummern und Asset-Management · Hersteller-EANs als Alias · Lagerplätze als eigene Objekte · Bestellabwicklung mit Lieferanten und Preisen · Einheiten-Umrechnung · Kategorie-Hierarchie · Diagramme und Verbrauchsstatistik · Direktdruck per ZPL · Self-Service für Nicht-IT-Mitarbeitende · CSV-Import · (vorerst) API-Keys und REST-API
+Seriennummern und Asset-Management · Hersteller-EANs als Alias · Lagerplätze als eigene Objekte · Bestellabwicklung mit Lieferanten und Preisen · Einheiten-Umrechnung · Kategorie-Hierarchie · Diagramme und Verbrauchsstatistik · Direktdruck per ZPL · Self-Service für Nicht-IT-Mitarbeitende · CSV-Import

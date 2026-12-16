@@ -16,6 +16,7 @@ import {
   bookInput,
   id,
   journalInput,
+  recipientSearchInput,
   reverseInput,
   transferInput,
 } from "~/lib/validators";
@@ -30,6 +31,8 @@ import {
   transfer,
 } from "~/server/bookings";
 import { loadReorderList } from "~/server/stock-queries";
+import { loadReserved } from "~/server/reservations";
+import { emitBookingEvents } from "~/server/webhooks";
 
 /** Journal rows: the booking with article, warehouse and user. */
 export const journalSelect = {
@@ -46,6 +49,9 @@ export const journalSelect = {
   article: { select: { id: true, code: true, name: true, unit: true } },
   warehouse: { select: { id: true, name: true } },
   user: { select: publicUserSelect },
+  recipientUser: { select: publicUserSelect },
+  recipientName: true,
+  ticket: true,
 } satisfies Prisma.BookingSelect;
 
 /** Start of a local calendar day ("YYYY-MM-DD"). */
@@ -66,6 +72,17 @@ export function journalWhere(
     ...(input.articleId && { articleId: input.articleId }),
     ...(input.userId && { userId: input.userId }),
     ...(input.type && { type: input.type }),
+    ...(input.stocktakeId && { stocktakeId: input.stocktakeId }),
+    ...(input.reservationId && { reservationId: input.reservationId }),
+    ...(input.search && {
+      OR: [
+        { ticket: { contains: input.search } },
+        { recipientName: { contains: input.search } },
+        { comment: { contains: input.search } },
+        { recipientUser: { userName: { contains: input.search } } },
+        { recipientUser: { displayName: { contains: input.search } } },
+      ],
+    }),
     ...((input.from ?? input.to) && {
       createdAt: {
         ...(input.from && { gte: localDay(input.from) }),
@@ -85,8 +102,18 @@ export const bookingRouter = createTRPCRouter({
     );
     const settings = await getSettings(ctx.db);
     const result = await book(ctx.db, { ...input, userId: ctx.user.id });
+    emitBookingEvents(ctx.db, [result]);
+    const reserved = await loadReserved(ctx.db, {
+      warehouseId: input.warehouseId,
+      articleIds: [input.articleId],
+    });
+    const reservedQuantity = reserved.of(input.articleId, input.warehouseId);
     return {
       ...result,
+      reserved: reservedQuantity,
+      /** The stock no longer covers the open reservations. */
+      belowReserved:
+        reservedQuantity > 0 && result.stockAfter < reservedQuantity,
       canUndo:
         role === WarehouseRole.MANAGER ||
         canStillUndo(result.createdAt, settings.reversalWindowMinutes),
@@ -104,7 +131,9 @@ export const bookingRouter = createTRPCRouter({
         WarehouseRole.STAFF,
       );
       await assertWarehouseRole(ctx, input.toWarehouseId, WarehouseRole.STAFF);
-      return transfer(ctx.db, { ...input, userId: ctx.user.id });
+      const result = await transfer(ctx.db, { ...input, userId: ctx.user.id });
+      emitBookingEvents(ctx.db, [result.out, result.in]);
+      return result;
     }),
 
   /** Stocktaking / correction (managers, comment required). */
@@ -112,7 +141,9 @@ export const bookingRouter = createTRPCRouter({
     .input(adjustInput)
     .mutation(async ({ ctx, input }) => {
       await assertWarehouseRole(ctx, input.warehouseId, WarehouseRole.MANAGER);
-      return adjust(ctx.db, { ...input, userId: ctx.user.id });
+      const result = await adjust(ctx.db, { ...input, userId: ctx.user.id });
+      emitBookingEvents(ctx.db, [result]);
+      return result;
     }),
 
   /**
@@ -123,7 +154,7 @@ export const bookingRouter = createTRPCRouter({
     .input(reverseInput)
     .mutation(async ({ ctx, input }) => {
       const settings = await getSettings(ctx.db);
-      return reverse(
+      const results = await reverse(
         ctx.db,
         { id: input.id, comment: input.comment, userId: ctx.user.id },
         async (targets) => {
@@ -154,6 +185,43 @@ export const bookingRouter = createTRPCRouter({
           }
         },
       );
+      emitBookingEvents(ctx.db, results);
+      return results;
+    }),
+
+  /**
+   * Recipient suggestions: active users and free-text names that earlier
+   * withdrawals used.
+   */
+  recipients: protectedProcedure
+    .input(recipientSearchInput)
+    .query(async ({ ctx, input }) => {
+      const [users, names] = await Promise.all([
+        ctx.db.user.findMany({
+          where: {
+            active: true,
+            OR: [
+              { userName: { contains: input.query } },
+              { displayName: { contains: input.query } },
+            ],
+          },
+          select: publicUserSelect,
+          orderBy: { userName: "asc" },
+          take: 8,
+        }),
+        ctx.db.booking.groupBy({
+          by: ["recipientName"],
+          where: { recipientName: { contains: input.query } },
+          orderBy: { _max: { id: "desc" } },
+          take: 5,
+        }),
+      ]);
+      return {
+        users,
+        names: names
+          .map((row) => row.recipientName)
+          .filter((name): name is string => name !== null),
+      };
     }),
 
   /** Booking journal, newest first, with cursor paging. */

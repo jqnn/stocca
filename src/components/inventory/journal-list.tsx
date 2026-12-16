@@ -3,7 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { IconArrowBackUp, IconHistory } from "@tabler/icons-react";
+import {
+  IconArrowBackUp,
+  IconHistory,
+  IconTicket,
+  IconUser,
+} from "@tabler/icons-react";
 import { api, type RouterOutputs } from "~/trpc/react";
 import type { JournalInput } from "~/lib/validators";
 import { Button } from "~/components/ui/button";
@@ -91,7 +96,7 @@ export function JournalList({
               <TableHead>{t("common.user")}</TableHead>
               {/* takes the space left over and truncates, so the actions stay visible */}
               <TableHead className="w-full">
-                {t("inventory.journal.comment")}
+                {t("inventory.journal.details")}
               </TableHead>
               <TableHead>
                 <span className="sr-only">{t("common.table.actions")}</span>
@@ -145,11 +150,8 @@ export function JournalList({
                     entry.user?.userName ??
                     t("common.unknown")}
                 </TableCell>
-                <TableCell
-                  className="text-muted-foreground w-full max-w-0 truncate"
-                  title={entry.comment ?? undefined}
-                >
-                  {entry.comment}
+                <TableCell className="text-muted-foreground w-full max-w-0">
+                  <BookingDetails entry={entry} />
                 </TableCell>
                 <TableCell className="text-right">
                   {entry.canReverse && (
@@ -222,6 +224,33 @@ export function JournalList({
           />
         </ConfirmDialog>
       )}
+    </div>
+  );
+}
+
+/** Recipient, ticket and comment of a booking, on one truncated line. */
+function BookingDetails({ entry }: { entry: Entry }) {
+  const recipient = entry.recipientUser
+    ? (entry.recipientUser.displayName ?? entry.recipientUser.userName)
+    : entry.recipientName;
+  const title = [recipient, entry.ticket, entry.comment]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div className="flex min-w-0 items-center gap-2" title={title || undefined}>
+      {recipient && (
+        <span className="text-foreground inline-flex shrink-0 items-center gap-1">
+          <IconUser className="size-3.5" aria-hidden="true" />
+          {recipient}
+        </span>
+      )}
+      {entry.ticket && (
+        <span className="bg-muted inline-flex shrink-0 items-center gap-1 rounded px-1.5 font-mono text-[11px]">
+          <IconTicket className="size-3" aria-hidden="true" />
+          {entry.ticket}
+        </span>
+      )}
+      {entry.comment && <span className="truncate">{entry.comment}</span>}
     </div>
   );
 }

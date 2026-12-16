@@ -21,6 +21,8 @@ import {
 import { WarehouseSelect } from "~/components/inventory/warehouse-select";
 import { JournalList } from "~/components/inventory/journal-list";
 import { isEnumValue } from "~/lib/enum";
+import { useDebounced } from "~/hooks/use-debounced";
+import { SearchInput } from "~/components/inventory/search-input";
 
 export function BookingsView() {
   const t = useTranslations();
@@ -31,12 +33,15 @@ export function BookingsView() {
   const [from, setFrom] = React.useState("");
   const [to, setTo] = React.useState("");
   const [mine, setMine] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const debouncedSearch = useDebounced(search.trim());
 
   const userId = mine && session ? Number(session.user.id) : null;
   const filter = {
     warehouseId,
     type,
     userId,
+    search: debouncedSearch || null,
     from: from || null,
     to: to || null,
   };
@@ -117,6 +122,11 @@ export function BookingsView() {
             />
           </div>
         </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder={t("inventory.journal.searchPlaceholder")}
+        />
         <Label className="h-9 gap-2 text-sm font-normal lg:ml-auto">
           <Switch checked={mine} onCheckedChange={setMine} />
           {t("inventory.journal.onlyMine")}

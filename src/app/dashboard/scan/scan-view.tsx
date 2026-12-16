@@ -14,6 +14,7 @@ import {
   IconMinus,
   IconPackageExport,
   IconPackageImport,
+  IconPackages,
   IconPlus,
   IconX,
 } from "@tabler/icons-react";
@@ -32,21 +33,44 @@ import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import { QUANTITY_MAX } from "~/lib/validators/limits";
 import { cn } from "~/lib/utils";
 import { CameraScanner } from "~/app/dashboard/scan/camera-scanner";
+import {
+  EMPTY_RECIPIENT,
+  RecipientInput,
+  recipientPayload,
+  type RecipientValue,
+} from "~/components/inventory/recipient-input";
+import { Label } from "~/components/ui/label";
+import { TICKET_MAX } from "~/lib/validators/limits";
 
 type Mode = "WITHDRAWAL" | "RECEIPT";
 type Article = NonNullable<RouterOutputs["article"]["byCode"]>;
+type Kit = NonNullable<RouterOutputs["kit"]["byCode"]>;
 
-type Pending = {
+type PendingArticle = {
+  kind: "article";
   article: Article;
   quantity: number;
   comment: string;
 };
+/** A scanned kit; `quantity` counts kits. */
+type PendingKit = {
+  kind: "kit";
+  kit: Kit;
+  quantity: number;
+  comment: string;
+};
+type Pending = PendingArticle | PendingKit;
+
+const codeOf = (entry: Pending) =>
+  entry.kind === "kit" ? entry.kit.code : entry.article.code;
 
 type Done = {
   id: number;
+  /** All bookings to undo (several for a kit). */
+  ids: number[];
   type: Mode;
   name: string;
-  unit: Article["unit"];
+  unit: Article["unit"] | null;
   quantity: number;
   stockAfter: number;
   canUndo: boolean;
@@ -69,6 +93,10 @@ export function ScanView() {
   const [problem, setProblem] = React.useState<Problem | null>(null);
   const [done, setDone] = React.useState<Done[]>([]);
   const [camera, setCamera] = React.useState(false);
+  // recipient and ticket stay set for the following withdrawals
+  const [recipient, setRecipient] =
+    React.useState<RecipientValue>(EMPTY_RECIPIENT);
+  const [ticket, setTicket] = React.useState("");
 
   const inputRef = React.useRef<HTMLInputElement>(null);
   const pendingRef = React.useRef<Pending | null>(null);
@@ -85,6 +113,7 @@ export function ScanView() {
   const canCreate = globalRole !== undefined && globalRole !== Role.USER;
 
   const bookMutation = api.booking.book.useMutation();
+  const bookKitMutation = api.kit.book.useMutation();
   const reverseMutation = api.booking.reverse.useMutation();
 
   const focusInput = React.useCallback(() => {
@@ -101,9 +130,11 @@ export function ScanView() {
   }, []);
 
   const undo = React.useCallback(
-    async (id: number) => {
+    async (id: number, ids: number[] = [id]) => {
       try {
-        await reverseMutation.mutateAsync({ id });
+        for (const bookingId of ids) {
+          await reverseMutation.mutateAsync({ id: bookingId });
+        }
         setDone((list) =>
           list.map((entry) =>
             entry.id === id ? { ...entry, undone: true } : entry,
@@ -118,10 +149,92 @@ export function ScanView() {
     [reverseMutation, t, utils],
   );
 
-  /** Books the pending article; false if that failed. */
+  /** Books the pending kit: one booking per article. */
+  const commitKit = React.useCallback(
+    async (entry: PendingKit) => {
+      if (!warehouseId) return false;
+      const result = await bookKitMutation.mutateAsync({
+        type: mode,
+        kitId: entry.kit.id,
+        warehouseId,
+        quantity: entry.quantity,
+        comment: entry.comment || null,
+        ...(mode === "WITHDRAWAL"
+          ? recipientPayload(recipient)
+          : { recipientUserId: null, recipientName: null }),
+        ticket: (mode === "WITHDRAWAL" && ticket.trim()) || null,
+      });
+      setPending(null);
+      const ids = result.bookings.map((booking) => booking.id);
+      const record: Done = {
+        id: ids[0] ?? 0,
+        ids,
+        type: mode,
+        name: entry.kit.name,
+        unit: null,
+        quantity: mode === "WITHDRAWAL" ? -entry.quantity : entry.quantity,
+        stockAfter: Number.NaN,
+        canUndo: result.canUndo,
+        undone: false,
+      };
+      setDone((list) => [record, ...list].slice(0, 8));
+      const title = t(
+        mode === "WITHDRAWAL"
+          ? "inventory.scan.kitWithdrawn"
+          : "inventory.scan.kitReceived",
+        { quantity: entry.quantity, name: entry.kit.name },
+      );
+      const warnings = result.bookings.filter(
+        (booking) => booking.negative || booking.belowMinimum,
+      ).length;
+      const action = result.canUndo
+        ? {
+            label: t("inventory.scan.undo"),
+            onClick: () => void undo(record.id, ids),
+          }
+        : undefined;
+      if (warnings > 0) {
+        toast.warning(title, {
+          description: t("inventory.kits.bookedWarnings", { count: warnings }),
+          action,
+          duration: 8000,
+        });
+      } else {
+        toast.success(title, {
+          description: t("inventory.kits.booked", { count: ids.length }),
+          action,
+          duration: 6000,
+        });
+      }
+      return true;
+    },
+    [
+      warehouseId,
+      bookKitMutation,
+      mode,
+      recipient,
+      ticket,
+      setPending,
+      t,
+      undo,
+    ],
+  );
+
+  /** Books the pending article or kit; false if that failed. */
   const commit = React.useCallback(
     async (entry: Pending) => {
       if (!warehouseId || !canBook) return false;
+      if (entry.kind === "kit") {
+        try {
+          const ok = await commitKit(entry);
+          void utils.booking.summary.invalidate();
+          void utils.booking.journal.invalidate();
+          return ok;
+        } catch (error) {
+          showInventoryError(t, error);
+          return false;
+        }
+      }
       try {
         const result = await bookMutation.mutateAsync({
           type: mode,
@@ -129,10 +242,15 @@ export function ScanView() {
           warehouseId,
           quantity: entry.quantity,
           comment: entry.comment || null,
+          ...(mode === "WITHDRAWAL" && {
+            ...recipientPayload(recipient),
+            ticket: ticket.trim() || null,
+          }),
         });
         setPending(null);
         const record: Done = {
           id: result.id,
+          ids: [result.id],
           type: mode,
           name: entry.article.name,
           unit: entry.article.unit,
@@ -166,6 +284,14 @@ export function ScanView() {
             action,
             duration: 8000,
           });
+        } else if (result.belowReserved) {
+          toast.warning(title, {
+            description: `${description} · ${t("inventory.scan.belowReserved", {
+              reserved: result.reserved,
+            })}`,
+            action,
+            duration: 8000,
+          });
         } else if (result.belowMinimum) {
           toast.warning(title, {
             description: `${description} · ${t("inventory.scan.belowMinimum", {
@@ -185,7 +311,19 @@ export function ScanView() {
         return false;
       }
     },
-    [warehouseId, canBook, bookMutation, mode, setPending, t, undo, utils],
+    [
+      warehouseId,
+      canBook,
+      bookMutation,
+      commitKit,
+      mode,
+      recipient,
+      ticket,
+      setPending,
+      t,
+      undo,
+      utils,
+    ],
   );
 
   const process = React.useCallback(
@@ -200,10 +338,7 @@ export function ScanView() {
       }
 
       // the same label again: one more
-      if (
-        current &&
-        current.article.code.toLowerCase() === code.toLowerCase()
-      ) {
+      if (current && codeOf(current).toLowerCase() === code.toLowerCase()) {
         setPending({
           ...current,
           quantity: Math.min(current.quantity + 1, QUANTITY_MAX),
@@ -226,14 +361,31 @@ export function ScanView() {
         return;
       }
       if (!article) {
-        setProblem({ kind: "unknown", code });
+        // not an article: maybe the label of a kit
+        let kit: Kit | null = null;
+        try {
+          kit = await utils.kit.byCode.fetch(
+            { code, warehouseId },
+            { staleTime: 0 },
+          );
+        } catch (error) {
+          showInventoryError(t, error);
+          return;
+        }
+        if (!kit) {
+          setProblem({ kind: "unknown", code });
+        } else if (!kit.active) {
+          setProblem({ kind: "inactive", code, name: kit.name });
+        } else {
+          setPending({ kind: "kit", kit, quantity: 1, comment: "" });
+        }
         return;
       }
       if (!article.active) {
         setProblem({ kind: "inactive", code, name: article.name });
         return;
       }
-      setPending({ article, quantity: 1, comment: "" });
+      setPending({ kind: "article", article, quantity: 1, comment: "" });
     },
     [commit, setPending, t, utils, warehouseId],
   );
@@ -307,6 +459,59 @@ export function ScanView() {
           ]}
         />
       </div>
+
+      {withdrawal && canBook && (
+        <div
+          data-scan-card
+          className="bg-muted/40 grid gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end"
+        >
+          <div className="grid gap-1.5">
+            <Label htmlFor="scan-recipient" className="text-xs">
+              {t("inventory.recipient.label")}
+            </Label>
+            <RecipientInput
+              id="scan-recipient"
+              value={recipient}
+              onChange={setRecipient}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="scan-ticket" className="text-xs">
+              {t("inventory.journal.ticket")}
+            </Label>
+            <Input
+              id="scan-ticket"
+              value={ticket}
+              onChange={(event) => setTicket(event.target.value)}
+              maxLength={TICKET_MAX}
+              placeholder={t("inventory.recipient.ticketPlaceholder")}
+              className="font-mono"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  inputRef.current?.focus();
+                }
+              }}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={!recipient.name && !ticket}
+            onClick={() => {
+              setRecipient(EMPTY_RECIPIENT);
+              setTicket("");
+              inputRef.current?.focus();
+            }}
+          >
+            <IconX aria-hidden="true" />
+            {t("inventory.recipient.reset")}
+          </Button>
+          <p className="text-muted-foreground text-xs sm:col-span-3">
+            {t("inventory.recipient.stickyHint")}
+          </p>
+        </div>
+      )}
 
       {!canBook && (
         <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
@@ -410,15 +615,27 @@ export function ScanView() {
       )}
 
       {pending ? (
-        <PendingCard
-          pending={pending}
-          mode={mode}
-          canBook={canBook}
-          busy={bookMutation.isPending}
-          onChange={setPending}
-          onBook={() => handleCode("")}
-          onDiscard={() => setPending(null)}
-        />
+        pending.kind === "kit" ? (
+          <KitCard
+            pending={pending}
+            mode={mode}
+            canBook={canBook}
+            busy={bookKitMutation.isPending}
+            onChange={setPending}
+            onBook={() => handleCode("")}
+            onDiscard={() => setPending(null)}
+          />
+        ) : (
+          <PendingCard
+            pending={pending}
+            mode={mode}
+            canBook={canBook}
+            busy={bookMutation.isPending}
+            onChange={setPending}
+            onBook={() => handleCode("")}
+            onDiscard={() => setPending(null)}
+          />
+        )
       ) : (
         !problem && (
           <div className="text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center text-sm">
@@ -445,18 +662,24 @@ export function ScanView() {
                   entry.undone && "text-muted-foreground line-through",
                 )}
               >
-                <Quantity value={entry.quantity} unit={entry.unit} signed />
+                <Quantity
+                  value={entry.quantity}
+                  unit={entry.unit ?? undefined}
+                  signed
+                />
                 <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                <span className="text-muted-foreground text-xs tabular-nums">
-                  {t("inventory.scan.stockShort", {
-                    quantity: entry.stockAfter,
-                  })}
-                </span>
+                {!Number.isNaN(entry.stockAfter) && (
+                  <span className="text-muted-foreground text-xs tabular-nums">
+                    {t("inventory.scan.stockShort", {
+                      quantity: entry.stockAfter,
+                    })}
+                  </span>
+                )}
                 {entry.canUndo && !entry.undone && (
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => void undo(entry.id)}
+                    onClick={() => void undo(entry.id, entry.ids)}
                   >
                     <IconArrowBackUp aria-hidden="true" />
                     {t("inventory.scan.undo")}
@@ -480,7 +703,7 @@ function PendingCard({
   onBook,
   onDiscard,
 }: {
-  pending: Pending;
+  pending: PendingArticle;
   mode: Mode;
   canBook: boolean;
   busy: boolean;
@@ -548,6 +771,15 @@ function PendingCard({
               unit={article.unit}
               minQuantity={stock?.minQuantity ?? 0}
             />
+            {stock && stock.reserved > 0 && (
+              <span className="text-amber-700 dark:text-amber-400">
+                {" "}
+                ·{" "}
+                {t("inventory.scan.reservedShort", {
+                  reserved: stock.reserved,
+                })}
+              </span>
+            )}
             {stock?.location && (
               <span className="text-muted-foreground"> · {stock.location}</span>
             )}
@@ -636,6 +868,178 @@ function PendingCard({
       <p className="text-muted-foreground text-xs">
         {t("inventory.scan.autoBookHint")}
       </p>
+    </div>
+  );
+}
+
+/** A scanned kit: its articles with their stock, and how many kits. */
+function KitCard({
+  pending,
+  mode,
+  canBook,
+  busy,
+  onChange,
+  onBook,
+  onDiscard,
+}: {
+  pending: PendingKit;
+  mode: Mode;
+  canBook: boolean;
+  busy: boolean;
+  onChange: (next: Pending) => void;
+  onBook: () => void;
+  onDiscard: () => void;
+}) {
+  const t = useTranslations();
+  const { kit } = pending;
+  const withdrawal = mode === "WITHDRAWAL";
+  const setQuantity = (quantity: number) =>
+    onChange({
+      ...pending,
+      quantity: Math.max(1, Math.min(QUANTITY_MAX, quantity || 1)),
+    });
+
+  return (
+    <div
+      data-scan-card
+      className={cn(
+        "bg-card flex flex-col gap-4 rounded-xl border-2 p-4 shadow-sm",
+        withdrawal ? "border-red-500/50" : "border-emerald-500/50",
+      )}
+      onKeyDown={(event) => {
+        if (
+          event.key === "Enter" &&
+          !(event.target instanceof HTMLButtonElement)
+        ) {
+          event.preventDefault();
+          onBook();
+        }
+      }}
+    >
+      <div className="flex items-start gap-3">
+        <div
+          aria-hidden="true"
+          className="bg-primary/10 text-primary grid size-12 shrink-0 place-items-center rounded-lg"
+        >
+          <IconPackages className="size-6" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <Link
+            href={`/dashboard/kits/${kit.id}`}
+            className="font-display text-lg leading-tight font-semibold hover:underline"
+          >
+            {kit.name}
+          </Link>
+          <p className="text-muted-foreground font-mono text-xs">
+            {kit.code} · {t("inventory.kits.kitLabel")}
+          </p>
+        </div>
+      </div>
+      <ul className="divide-y rounded-lg border text-sm">
+        {kit.items.map((item) => {
+          const needed = item.quantity * pending.quantity;
+          const short = withdrawal && item.stock - item.reserved < needed;
+          return (
+            <li
+              key={item.article.id}
+              className="flex items-center gap-3 px-3 py-1.5"
+            >
+              <span className="w-12 shrink-0 font-medium tabular-nums">
+                {needed}×
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {item.article.name}
+              </span>
+              <span
+                className={cn(
+                  "text-xs tabular-nums",
+                  short
+                    ? "text-destructive font-medium"
+                    : "text-muted-foreground",
+                )}
+              >
+                {t("inventory.scan.stockShort", { quantity: item.stock })}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-12"
+          aria-label={t("inventory.scan.less")}
+          onClick={() => setQuantity(pending.quantity - 1)}
+          disabled={pending.quantity <= 1}
+        >
+          <IconMinus />
+        </Button>
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={QUANTITY_MAX}
+          value={pending.quantity}
+          onChange={(event) => setQuantity(event.target.valueAsNumber)}
+          aria-label={t("inventory.kits.kitQuantity")}
+          className="h-12 w-24 text-center text-lg font-semibold tabular-nums"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-12"
+          aria-label={t("inventory.scan.more")}
+          onClick={() => setQuantity(pending.quantity + 1)}
+        >
+          <IconPlus />
+        </Button>
+        <span className="text-muted-foreground text-sm">
+          {t("inventory.kits.kitUnit")}
+        </span>
+      </div>
+      <Input
+        value={pending.comment}
+        onChange={(event) =>
+          onChange({ ...pending, comment: event.target.value })
+        }
+        maxLength={1000}
+        placeholder={t("inventory.scan.comment")}
+        aria-label={t("inventory.scan.comment")}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="lg"
+          disabled={!canBook || busy || kit.items.length === 0}
+          onClick={onBook}
+          className={cn(
+            "h-12 flex-1 text-base text-white",
+            withdrawal
+              ? "bg-red-600 hover:bg-red-700"
+              : "bg-emerald-600 hover:bg-emerald-700",
+          )}
+        >
+          <IconCheck aria-hidden="true" />
+          {t(
+            withdrawal
+              ? "inventory.scan.bookKitWithdrawal"
+              : "inventory.scan.bookKitReceipt",
+            { quantity: pending.quantity },
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          className="h-12"
+          onClick={onDiscard}
+        >
+          {t("inventory.scan.discard")}
+        </Button>
+      </div>
     </div>
   );
 }

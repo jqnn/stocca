@@ -4,16 +4,21 @@ import * as React from "react";
 import {
   IconBarcode,
   IconBuildingWarehouse,
+  IconCalendarEvent,
   IconCategory,
+  IconClipboardList,
   IconHistory,
   IconHome,
+  IconKey,
   IconLayoutDashboard,
   IconLock,
   IconPackage,
+  IconPackages,
   IconSettings,
   IconShoppingCart,
   IconStack2,
   IconUsers,
+  IconWebhook,
 } from "@tabler/icons-react";
 
 import { SidebarItems } from "~/components/navigation/sidebar/sidebar-items";
@@ -59,6 +64,11 @@ const data = {
       icon: IconPackage,
     },
     {
+      title: "common.sidebar.kits",
+      url: "/dashboard/kits",
+      icon: IconPackages,
+    },
+    {
       title: "common.sidebar.stock",
       url: "/dashboard/stock",
       icon: IconStack2,
@@ -73,6 +83,16 @@ const data = {
       url: "/dashboard/reorder",
       icon: IconShoppingCart,
     },
+    {
+      title: "common.sidebar.reservations",
+      url: "/dashboard/reservations",
+      icon: IconCalendarEvent,
+    },
+    {
+      title: "common.sidebar.stocktakes",
+      url: "/dashboard/stocktakes",
+      icon: IconClipboardList,
+    },
   ],
   navOrganisation: [
     {
@@ -84,6 +104,11 @@ const data = {
       title: "common.sidebar.categories",
       url: "/dashboard/categories",
       icon: IconCategory,
+    },
+    {
+      title: "common.sidebar.apiKeys",
+      url: "/dashboard/api-keys",
+      icon: IconKey,
     },
   ],
   navAdmin: [
@@ -101,6 +126,11 @@ const data = {
       title: "common.sidebar.authMethods",
       url: "/dashboard/authentication",
       icon: IconLock,
+    },
+    {
+      title: "common.sidebar.webhooks",
+      url: "/dashboard/webhooks",
+      icon: IconWebhook,
     },
     {
       title: "common.sidebar.settings",

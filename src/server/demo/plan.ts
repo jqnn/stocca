@@ -9,6 +9,8 @@ import type { DemoLocale } from "./config";
 import {
   DEMO_ARTICLES,
   DEMO_CATEGORIES,
+  DEMO_KITS,
+  DEMO_RESERVATIONS,
   DEMO_TRANSFERS,
   DEMO_USERS,
   DEMO_WAREHOUSES,
@@ -41,6 +43,10 @@ export type DemoPlan = {
   stocks: Prisma.StockCreateManyInput[];
   /** In journal order; a reversal always comes after the booking it undoes. */
   bookings: (Prisma.BookingCreateManyInput & { id: number; createdAt: Date })[];
+  kits: Prisma.KitCreateManyInput[];
+  kitItems: Prisma.KitItemCreateManyInput[];
+  reservations: Prisma.ReservationCreateManyInput[];
+  reservationItems: Prisma.ReservationItemCreateManyInput[];
 };
 
 type Event = {
@@ -216,6 +222,8 @@ export function planDemoData({
         ...id,
         quantity: stock.final,
         minQuantity: stock.min ?? 0,
+        // order up to twice the minimum
+        targetQuantity: (stock.min ?? 0) * 2,
         location: stock.location ? text(stock.location) : null,
         orderedQuantity: stock.ordered?.quantity ?? null,
         orderedAt: stock.ordered
@@ -258,6 +266,46 @@ export function planDemoData({
     }
   }
 
+  const kits = DEMO_KITS.map((kit, index) => ({
+    id: index + 1,
+    code: `SET-${String(index + 1).padStart(5, "0")}`,
+    name: text(kit.name),
+    description: text(kit.description),
+    createdById: userId(kit.createdBy),
+    createdAt: new Date(at(30, 14, index)),
+  }));
+  const kitItems = DEMO_KITS.flatMap((kit, index) =>
+    kit.items.map((item) => ({
+      kitId: index + 1,
+      articleId: articleId(item.article),
+      quantity: item.quantity,
+    })),
+  );
+
+  const reservations = DEMO_RESERVATIONS.map((reservation, index) => {
+    const due = new Date(now + reservation.dueInDays * DAY);
+    return {
+      id: index + 1,
+      warehouseId: warehouseId(reservation.warehouse),
+      title: text(reservation.title),
+      recipientName: text(reservation.recipient),
+      ticket: reservation.ticket,
+      // a calendar day (DATE column)
+      dueDate: new Date(
+        Date.UTC(due.getFullYear(), due.getMonth(), due.getDate()),
+      ),
+      createdById: userId(reservation.createdBy),
+      createdAt: new Date(at(2, 9, index)),
+    };
+  });
+  const reservationItems = DEMO_RESERVATIONS.flatMap((reservation, index) =>
+    reservation.items.map((item) => ({
+      reservationId: index + 1,
+      articleId: articleId(item.article),
+      quantity: item.quantity,
+    })),
+  );
+
   return {
     users,
     activeWarehouses,
@@ -267,6 +315,10 @@ export function planDemoData({
     articles,
     stocks,
     bookings,
+    kits,
+    kitItems,
+    reservations,
+    reservationItems,
   };
 }
 

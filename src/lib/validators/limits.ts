@@ -35,6 +35,8 @@ export const SEARCH_TAKE_MAX = 20;
 /** Largest quantity of a single booking, stock or minimum. */
 export const QUANTITY_MAX = 1_000_000;
 export const COMMENT_MAX = 1_000;
+/** `Booking.ticket` is a `VARCHAR(64)`. */
+export const TICKET_MAX = 64;
 export const URL_MAX = 2_000;
 /**
  * Article photo data URL (`MEDIUMTEXT`). The browser scales photos down to

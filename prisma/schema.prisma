@@ -38,8 +38,17 @@ model User {
   WarehouseMember   WarehouseMember[]
   WarehouseCreated  Warehouse[]
   ArticlesCreated   Article[]
-  Bookings          Booking[]
+  Bookings          Booking[]         @relation("BookingUser")
+  BookingsReceived  Booking[]         @relation("BookingRecipient")
   StocksOrdered     Stock[]
+  StocktakesCreated Stocktake[]       @relation("StocktakeCreated")
+  StocktakesClosed  Stocktake[]       @relation("StocktakeClosed")
+  StocktakeCounts   StocktakeItem[]
+  KitsCreated       Kit[]
+  ReservationsFor   Reservation[]     @relation("ReservationRecipient")
+  ReservationsMade  Reservation[]     @relation("ReservationCreated")
+  ReservationsDone  Reservation[]     @relation("ReservationClosed")
+  ApiKeys           ApiKey[]
 }
 
 /// Sign-in session, managed by Better Auth (see src/server/auth). The session
@@ -79,18 +88,21 @@ model AuthMethod {
 /// user can read every warehouse; `WarehouseMember` only holds promotions.
 /// Warehouses are archived instead of deleted, so their history stays.
 model Warehouse {
-  id          Int               @id @default(autoincrement())
-  name        String            @unique
-  description String?           @db.Text
-  archived    Boolean           @default(false)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @default(now()) @updatedAt
-  createdById Int?
-  createdBy   User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  members     WarehouseMember[]
-  stocks      Stock[]
-  bookings    Booking[]
-  activeFor   User[]            @relation("ActiveWarehouse")
+  id           Int               @id @default(autoincrement())
+  name         String            @unique
+  description  String?           @db.Text
+  archived     Boolean           @default(false)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @default(now()) @updatedAt
+  createdById  Int?
+  createdBy    User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  members      WarehouseMember[]
+  stocks       Stock[]
+  bookings     Booking[]
+  activeFor    User[]            @relation("ActiveWarehouse")
+  stocktakes   Stocktake[]
+  reservations Reservation[]
+  webhooks     Webhook[]
 }
 
 /// A user's role in a warehouse above the implicit READER (see
@@ -119,30 +131,33 @@ model Category {
 /// An item of the global catalog. Its stock is kept per warehouse in `Stock`.
 /// Articles are deactivated instead of deleted, so their bookings stay.
 model Article {
-  id                 Int       @id @default(autoincrement())
+  id                 Int               @id @default(autoincrement())
   /// Barcode: the barcode prefix at creation time plus the zero-padded id.
   /// Never changes, so printed labels stay valid.
-  code               String    @unique
+  code               String            @unique
   name               String
   categoryId         Int
-  category           Category  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  unit               Unit      @default(PIECE)
-  description        String?   @db.Text
+  category           Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unit               Unit              @default(PIECE)
+  description        String?           @db.Text
   manufacturer       String?
   manufacturerNumber String?
   supplier           String?
-  orderUrl           String?   @db.Text
+  orderUrl           String?           @db.Text
   /// A downscaled photo as a data URL (see src/lib/article-image.ts).
-  image              String?   @db.MediumText
-  active             Boolean   @default(true)
+  image              String?           @db.MediumText
+  active             Boolean           @default(true)
   /// Set when a label PDF with this article was generated.
-  labelPrinted       Boolean   @default(false)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @default(now()) @updatedAt
+  labelPrinted       Boolean           @default(false)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @default(now()) @updatedAt
   createdById        Int?
-  createdBy          User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy          User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
   stocks             Stock[]
   bookings           Booking[]
+  stocktakeItems     StocktakeItem[]
+  kitItems           KitItem[]
+  reservationItems   ReservationItem[]
 
   @@index([name])
   @@index([categoryId])
@@ -159,6 +174,8 @@ model Stock {
   quantity        Int       @default(0)
   /// 0 means no minimum.
   minQuantity     Int       @default(0)
+  /// Stock a reorder fills up to; 0 means no target (fill up to the minimum).
+  targetQuantity  Int       @default(0)
   /// Free text, e.g. "shelf 3, bin B".
   location        String?
   /// Set while a reorder is pending; cleared by the next goods receipt.
@@ -175,32 +192,161 @@ model Stock {
 /// Journal of every stock movement. Rows are never changed or deleted; a
 /// mistake is undone with a REVERSAL booking.
 model Booking {
-  id           Int         @id @default(autoincrement())
-  type         BookingType
-  articleId    Int
-  article      Article     @relation(fields: [articleId], references: [id], onDelete: Restrict)
-  warehouseId  Int
-  warehouse    Warehouse   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  id              Int          @id @default(autoincrement())
+  type            BookingType
+  articleId       Int
+  article         Article      @relation(fields: [articleId], references: [id], onDelete: Restrict)
+  warehouseId     Int
+  warehouse       Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   /// Signed change of the stock, e.g. -3 for a withdrawal of three.
-  quantity     Int
+  quantity        Int
   /// Stock of the article in the warehouse after this booking.
-  stockAfter   Int
-  comment      String?     @db.Text
-  userId       Int?
-  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
-  createdAt    DateTime    @default(now())
+  stockAfter      Int
+  comment         String?      @db.Text
+  userId          Int?
+  user            User?        @relation("BookingUser", fields: [userId], references: [id], onDelete: SetNull)
+  /// Who received a withdrawal: a stocca user, or else free text in
+  /// `recipientName` (e.g. an external person or a department).
+  recipientUserId Int?
+  recipientUser   User?        @relation("BookingRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  recipientName   String?
+  /// Ticket number of the request the booking belongs to, e.g. "INC-4711".
+  ticket          String?      @db.VarChar(64)
+  /// The stocktake whose completion booked this adjustment.
+  stocktakeId     Int?
+  stocktake       Stocktake?   @relation(fields: [stocktakeId], references: [id], onDelete: SetNull)
+  /// The kit this booking was part of (one booking per article of the kit).
+  kitId           Int?
+  kit             Kit?         @relation(fields: [kitId], references: [id], onDelete: SetNull)
+  /// The reservation whose issue booked this withdrawal.
+  reservationId   Int?
+  reservation     Reservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  createdAt       DateTime     @default(now())
   /// Links the two halves of a transfer (TRANSFER_OUT and TRANSFER_IN).
-  transferId   String?     @db.VarChar(36)
+  transferId      String?      @db.VarChar(36)
   /// The booking a REVERSAL undoes.
-  reversalOfId Int?        @unique
-  reversalOf   Booking?    @relation("Reversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
-  reversedBy   Booking?    @relation("Reversal")
+  reversalOfId    Int?         @unique
+  reversalOf      Booking?     @relation("Reversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy      Booking?     @relation("Reversal")
 
   @@index([warehouseId, createdAt])
   @@index([articleId, createdAt])
   @@index([userId, createdAt])
   @@index([transferId])
   @@index([createdAt])
+  @@index([recipientUserId, createdAt])
+  @@index([ticket])
+  @@index([stocktakeId])
+  @@index([kitId])
+  @@index([reservationId])
+}
+
+/// A set of articles that is booked together with one scan, e.g. a
+/// workplace kit of mouse, keyboard and cables. It has its own barcode.
+model Kit {
+  id          Int       @id @default(autoincrement())
+  /// Barcode, "SET-" plus the zero-padded id. Never changes.
+  code        String    @unique
+  name        String
+  description String?   @db.Text
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  createdById Int?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items       KitItem[]
+  bookings    Booking[]
+
+  @@index([name])
+}
+
+model KitItem {
+  kitId     Int
+  kit       Kit     @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  articleId Int
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  /// Pieces of the article in one kit.
+  quantity  Int
+
+  @@id([kitId, articleId])
+}
+
+/// Articles set aside in a warehouse for a later withdrawal, e.g. for a
+/// rollout. Open reservations lower the available stock; issuing one books
+/// its articles as withdrawals.
+model Reservation {
+  id              Int               @id @default(autoincrement())
+  warehouseId     Int
+  warehouse       Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  title           String
+  status          ReservationStatus @default(OPEN)
+  recipientUserId Int?
+  recipientUser   User?             @relation("ReservationRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  recipientName   String?
+  ticket          String?           @db.VarChar(64)
+  /// Day the articles are needed.
+  dueDate         DateTime?         @db.Date
+  comment         String?           @db.Text
+  createdById     Int?
+  createdBy       User?             @relation("ReservationCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now())
+  closedAt        DateTime?
+  closedById      Int?
+  closedBy        User?             @relation("ReservationClosed", fields: [closedById], references: [id], onDelete: SetNull)
+  items           ReservationItem[]
+  bookings        Booking[]
+
+  @@index([warehouseId, status])
+}
+
+model ReservationItem {
+  reservationId Int
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  articleId     Int
+  article       Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  quantity      Int
+
+  @@id([reservationId, articleId])
+  @@index([articleId])
+}
+
+/// A count of a warehouse (stocktaking). Staff scan and count articles while
+/// it is open; a manager completes it, which books the differences as
+/// adjustments. Only one stocktake per warehouse is open at a time.
+model Stocktake {
+  id          Int             @id @default(autoincrement())
+  warehouseId Int
+  warehouse   Warehouse       @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  status      StocktakeStatus @default(OPEN)
+  /// e.g. "Annual stocktaking 2026" or "shelf 3 only".
+  comment     String?         @db.Text
+  createdById Int?
+  createdBy   User?           @relation("StocktakeCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+  closedAt    DateTime?
+  closedById  Int?
+  closedBy    User?           @relation("StocktakeClosed", fields: [closedById], references: [id], onDelete: SetNull)
+  items       StocktakeItem[]
+  bookings    Booking[]
+
+  @@index([warehouseId, status])
+}
+
+/// The counted quantity of one article in a stocktake.
+model StocktakeItem {
+  stocktakeId  Int
+  stocktake    Stocktake @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
+  articleId    Int
+  article      Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  counted      Int
+  /// Stock when the article was counted. Completing books counted minus this,
+  /// so bookings made after counting are kept.
+  stockAtCount Int
+  countedById  Int?
+  countedBy    User?     @relation(fields: [countedById], references: [id], onDelete: SetNull)
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  @@id([stocktakeId, articleId])
 }
 
 model AuditLog {
@@ -258,6 +404,18 @@ enum BookingType {
   REVERSAL
 }
 
+enum ReservationStatus {
+  OPEN
+  FULFILLED
+  CANCELLED
+}
+
+enum StocktakeStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
 /// READER is implicit for every user and never stored.
 enum WarehouseRole {
   MANAGER
@@ -275,4 +433,52 @@ enum SecurityType {
   NONE
   TLS
   SSL
+}
+
+/// Personal access token of the REST API (`/api/v1`). The key acts with the
+/// rights of its user; only its SHA-256 hash is stored.
+model ApiKey {
+  id         Int       @id @default(autoincrement())
+  name       String    @db.VarChar(100)
+  /// Start of the key, shown to recognise it, e.g. "stk_4f9a2c".
+  prefix     String    @db.VarChar(16)
+  hash       String    @unique @db.Char(64)
+  /// Read-only keys may only use GET requests.
+  readOnly   Boolean   @default(false)
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
+}
+
+enum WebhookFormat {
+  JSON
+  TEAMS
+  SLACK
+}
+
+/// Outgoing notification: stocca POSTs selected events to `url`.
+model Webhook {
+  id             Int           @id @default(autoincrement())
+  name           String        @db.VarChar(100)
+  url            String        @db.VarChar(2048)
+  format         WebhookFormat @default(JSON)
+  /// Signs JSON payloads (header `X-Stocca-Signature`); null sends none.
+  secret         String?       @db.VarChar(128)
+  /// Event names, e.g. ["booking.created", "stock.below_minimum"].
+  events         Json
+  /// Only events of this warehouse; null for all.
+  warehouseId    Int?
+  warehouse      Warehouse?    @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  active         Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  lastDeliveryAt DateTime?
+  /// HTTP status of the last delivery; null if it failed before a response.
+  lastStatus     Int?
+  lastError      String?       @db.Text
 }

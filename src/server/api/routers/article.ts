@@ -25,6 +25,7 @@ import { articleCode } from "~/lib/article-code";
 import { actorOf, audit } from "~/server/audit";
 import { withConflict } from "~/server/api/prisma-errors";
 import { assertArticleMediaAllowedInDemo } from "~/server/demo/guard";
+import { loadReserved } from "~/server/reservations";
 
 /** Article columns of lists (no photo: it is large). */
 const articleListSelect = {
@@ -99,7 +100,7 @@ export const articleRouter = createTRPCRouter({
 
   /** The article with its stock in every (not archived) warehouse. */
   get: protectedProcedure.input(idInput).query(async ({ ctx, input }) => {
-    const [article, warehouses, roles] = await Promise.all([
+    const [article, warehouses, roles, reserved] = await Promise.all([
       ctx.db.article.findUnique({
         where: { id: input.id },
         include: {
@@ -116,6 +117,7 @@ export const articleRouter = createTRPCRouter({
         select: { id: true, name: true },
       }),
       getWarehouseRoles(ctx),
+      loadReserved(ctx.db, { articleIds: [input.id] }),
     ]);
     if (!article) throw new TRPCError({ code: "NOT_FOUND" });
     const { stocks, ...rest } = article;
@@ -133,6 +135,8 @@ export const articleRouter = createTRPCRouter({
           role: roleIn(roles, warehouse.id),
           quantity: stock?.quantity ?? 0,
           minQuantity: stock?.minQuantity ?? 0,
+          targetQuantity: stock?.targetQuantity ?? 0,
+          reserved: reserved.of(input.id, warehouse.id),
           location: stock?.location ?? null,
           orderedQuantity: stock?.orderedQuantity ?? null,
           orderedAt: stock?.orderedAt ?? null,
@@ -167,7 +171,17 @@ export const articleRouter = createTRPCRouter({
           location: string | null;
         }[];
       };
-      return { ...rest, stock: stocks?.[0] ?? null };
+      const stock = stocks?.[0] ?? null;
+      const reserved =
+        stock && input.warehouseId
+          ? (
+              await loadReserved(ctx.db, {
+                warehouseId: input.warehouseId,
+                articleIds: [article.id],
+              })
+            ).of(article.id, input.warehouseId)
+          : 0;
+      return { ...rest, stock: stock && { ...stock, reserved } };
     }),
 
   /**
@@ -202,6 +216,16 @@ export const articleRouter = createTRPCRouter({
         select: { id: true },
       });
       if (!category) throw new TRPCError({ code: "BAD_REQUEST" });
+      // a scanned code must not belong to a kit either
+      if (
+        code &&
+        (await ctx.db.kit.findUnique({ where: { code }, select: { id: true } }))
+      ) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: INVENTORY_ERRORS.CODE_TAKEN,
+        });
+      }
 
       const { barcodePrefix } = await getSettings(ctx.db);
       const article = await withConflict(

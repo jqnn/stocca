@@ -13,8 +13,8 @@ import {
 import { TRPCError } from "@trpc/server";
 import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
 
-type Db = Pick<PrismaClient, "$transaction">;
-type Tx = Prisma.TransactionClient;
+export type Db = Pick<PrismaClient, "$transaction">;
+export type Tx = Prisma.TransactionClient;
 
 /** Booking types a user books directly (scan view, article page). */
 export type DirectBookingType =
@@ -75,7 +75,7 @@ function isRetryable(error: unknown) {
  * bookings of the same stock row (REPEATABLE READ snapshots would make
  * MariaDB abort concurrent bookings instead).
  */
-async function inTransaction<T>(db: Db, fn: (tx: Tx) => Promise<T>) {
+export async function inTransaction<T>(db: Db, fn: (tx: Tx) => Promise<T>) {
   for (let attempt = 1; ; attempt++) {
     try {
       return await db.$transaction(fn, {
@@ -89,7 +89,7 @@ async function inTransaction<T>(db: Db, fn: (tx: Tx) => Promise<T>) {
   }
 }
 
-async function assertBookable(
+export async function assertBookable(
   tx: Tx,
   articleId: number,
   warehouseIds: number[],
@@ -121,7 +121,11 @@ async function assertBookable(
  * no-op increment takes the row lock, so concurrent bookings of the same
  * article and warehouse queue up instead of reading stale quantities.
  */
-async function lockStock(tx: Tx, articleId: number, warehouseId: number) {
+export async function lockStock(
+  tx: Tx,
+  articleId: number,
+  warehouseId: number,
+) {
   const where = { articleId, warehouseId };
   const lock = () =>
     tx.stock.updateMany({ where, data: { quantity: { increment: 0 } } });
@@ -147,10 +151,44 @@ type PostInput = {
   userId: number | null;
   transferId?: string | null;
   reversalOfId?: number | null;
+  stocktakeId?: number | null;
+  kitId?: number | null;
+  reservationId?: number | null;
+} & Partial<Recipient>;
+
+/** Who received a withdrawal and the ticket it belongs to. */
+export type Recipient = {
+  recipientUserId: number | null;
+  recipientName: string | null;
+  ticket: string | null;
 };
 
+/**
+ * Checks the recipient user and keeps either the user or the free-text
+ * name, never both.
+ */
+export async function resolveRecipient(
+  tx: Tx,
+  input: Partial<Recipient>,
+): Promise<Recipient> {
+  const recipientUserId = input.recipientUserId ?? null;
+  if (recipientUserId !== null) {
+    const user = await tx.user.findUnique({
+      where: { id: recipientUserId },
+      select: { id: true },
+    });
+    if (!user) throw new TRPCError({ code: "BAD_REQUEST" });
+  }
+  return {
+    recipientUserId,
+    recipientName:
+      recipientUserId === null ? (input.recipientName ?? null) : null,
+    ticket: input.ticket ?? null,
+  };
+}
+
 /** Changes the stock and writes the matching journal row. */
-async function post(tx: Tx, input: PostInput): Promise<BookingResult> {
+export async function post(tx: Tx, input: PostInput): Promise<BookingResult> {
   await lockStock(tx, input.articleId, input.warehouseId);
   const stock = await tx.stock.update({
     where: {
@@ -181,6 +219,12 @@ async function post(tx: Tx, input: PostInput): Promise<BookingResult> {
       userId: input.userId,
       transferId: input.transferId ?? null,
       reversalOfId: input.reversalOfId ?? null,
+      recipientUserId: input.recipientUserId ?? null,
+      recipientName: input.recipientName ?? null,
+      ticket: input.ticket ?? null,
+      stocktakeId: input.stocktakeId ?? null,
+      kitId: input.kitId ?? null,
+      reservationId: input.reservationId ?? null,
     },
     select: { id: true, createdAt: true },
   });
@@ -207,12 +251,13 @@ export function book(
     quantity: number;
     comment?: string | null;
     userId: number;
-  },
+  } & Partial<Recipient>,
 ) {
   return inTransaction(db, async (tx) => {
     await assertBookable(tx, input.articleId, [input.warehouseId]);
     return post(tx, {
       ...input,
+      ...(await resolveRecipient(tx, input)),
       quantity: signedQuantity(input.type, input.quantity),
     });
   });

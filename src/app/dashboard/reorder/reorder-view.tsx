@@ -90,10 +90,10 @@ export function ReorderView() {
                   {t("inventory.stock.quantity")}
                 </TableHead>
                 <TableHead className="text-right">
-                  {t("inventory.stock.minQuantity")}
+                  {t("inventory.reorder.minTarget")}
                 </TableHead>
                 <TableHead className="text-right">
-                  {t("inventory.reorder.missing")}
+                  {t("inventory.reorder.suggestion")}
                 </TableHead>
                 <TableHead>{t("inventory.reorder.supplier")}</TableHead>
                 <TableHead>{t("common.state")}</TableHead>
@@ -128,9 +128,10 @@ export function ReorderView() {
                   </TableCell>
                   <TableCell className="text-muted-foreground text-right tabular-nums">
                     {row.minQuantity}
+                    {row.targetQuantity > 0 && ` / ${row.targetQuantity}`}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Quantity value={row.missing} unit={row.article.unit} />
+                    <Quantity value={row.suggestion} unit={row.article.unit} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {row.article.orderUrl ? (
@@ -225,7 +226,7 @@ export function ReorderView() {
           schema={z.object({
             quantity: z.number().int().min(1).max(QUANTITY_MAX).optional(),
           })}
-          defaultValues={{ quantity: Math.max(marking.missing, 1) }}
+          defaultValues={{ quantity: marking.suggestion }}
           onSubmit={async (values) => {
             await mark.mutateAsync({
               articleId: marking.article.id,

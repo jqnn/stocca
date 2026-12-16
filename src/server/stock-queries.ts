@@ -7,12 +7,15 @@ import type { z } from "zod";
 import type { stockListInput } from "~/lib/validators";
 import { articleListSelect, searchWhere } from "~/server/api/routers/article";
 import { publicUserSelect } from "~/server/api/trpc";
+import { availableOf, needsReorder, reorderSuggestion } from "~/lib/reorder";
+import { loadReserved } from "~/server/reservations";
 
 type Db = Pick<typeof appDb, "article" | "stock" | "warehouse">;
 
 export type StockCell = {
   quantity: number;
   minQuantity: number;
+  targetQuantity: number;
   location: string | null;
   ordered: boolean;
 };
@@ -44,6 +47,7 @@ export async function loadStockList(
         warehouseId: true,
         quantity: true,
         minQuantity: true,
+        targetQuantity: true,
         location: true,
         orderedAt: true,
       },
@@ -56,6 +60,7 @@ export async function loadStockList(
     row[stock.warehouseId] = {
       quantity: stock.quantity,
       minQuantity: stock.minQuantity,
+      targetQuantity: stock.targetQuantity,
       location: stock.location,
       ordered: stock.orderedAt !== null,
     };
@@ -92,44 +97,61 @@ export async function loadStockList(
   return { warehouses, rows };
 }
 
-/** Active articles below their minimum in the warehouse. */
+/**
+ * Active articles whose available stock (stock minus open reservations) is
+ * below their minimum in the warehouse.
+ */
 export async function loadReorderList(
-  db: Pick<typeof appDb, "stock">,
+  db: Pick<typeof appDb, "stock" | "reservationItem">,
   warehouseId: number,
   { onlyOpen = false } = {},
 ) {
-  const stocks = await db.stock.findMany({
-    where: {
-      warehouseId,
-      minQuantity: { gt: 0 },
-      quantity: { lt: db.stock.fields.minQuantity },
-      article: { active: true },
-      ...(onlyOpen && { orderedAt: null }),
-    },
-    select: {
-      quantity: true,
-      minQuantity: true,
-      location: true,
-      orderedQuantity: true,
-      orderedAt: true,
-      orderedBy: { select: publicUserSelect },
-      article: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          unit: true,
-          supplier: true,
-          orderUrl: true,
-          manufacturer: true,
-          manufacturerNumber: true,
+  const [stocks, reserved] = await Promise.all([
+    db.stock.findMany({
+      where: {
+        warehouseId,
+        minQuantity: { gt: 0 },
+        article: { active: true },
+        ...(onlyOpen && { orderedAt: null }),
+      },
+      select: {
+        quantity: true,
+        minQuantity: true,
+        targetQuantity: true,
+        location: true,
+        orderedQuantity: true,
+        orderedAt: true,
+        orderedBy: { select: publicUserSelect },
+        article: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            unit: true,
+            supplier: true,
+            orderUrl: true,
+            manufacturer: true,
+            manufacturerNumber: true,
+          },
         },
       },
-    },
-    orderBy: { article: { name: "asc" } },
-  });
-  return stocks.map((stock) => ({
-    ...stock,
-    missing: stock.minQuantity - stock.quantity,
-  }));
+      orderBy: { article: { name: "asc" } },
+    }),
+    loadReserved(db, { warehouseId }),
+  ]);
+  return stocks
+    .map((stock) => {
+      const state = {
+        ...stock,
+        reserved: reserved.of(stock.article.id, warehouseId),
+      };
+      return {
+        ...state,
+        missing: state.minQuantity - availableOf(state),
+        suggestion: reorderSuggestion(state),
+        needed: needsReorder(state),
+      };
+    })
+    .filter((row) => row.needed)
+    .map(({ needed: _needed, ...row }) => row);
 }

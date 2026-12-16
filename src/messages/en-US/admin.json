@@ -74,7 +74,19 @@
       "CATEGORY_DELETED": "<b>{actor}</b> deleted the category <b>{target}</b>",
       "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> changed the email settings",
       "SETUP_COMPLETED": "<b>{actor}</b> set up stocca",
-      "DATABASE_MIGRATED": "<b>{actor}</b> applied database migrations"
+      "DATABASE_MIGRATED": "<b>{actor}</b> applied database migrations",
+      "STOCKTAKE_STARTED": "<b>{actor}</b> started a stocktake in warehouse <b>{target}</b>",
+      "STOCKTAKE_COMPLETED": "<b>{actor}</b> completed the stocktake in warehouse <b>{target}</b>",
+      "STOCKTAKE_CANCELLED": "<b>{actor}</b> cancelled the stocktake in warehouse <b>{target}</b>",
+      "KIT_CREATED": "<b>{actor}</b> created the kit <b>{target}</b>",
+      "KIT_UPDATED": "<b>{actor}</b> edited the kit <b>{target}</b>",
+      "KIT_DEACTIVATED": "<b>{actor}</b> deactivated the kit <b>{target}</b>",
+      "KIT_ACTIVATED": "<b>{actor}</b> reactivated the kit <b>{target}</b>",
+      "API_KEY_CREATED": "<b>{actor}</b> created the API key <b>{target}</b>",
+      "API_KEY_REVOKED": "<b>{actor}</b> revoked the API key <b>{target}</b>",
+      "WEBHOOK_CREATED": "<b>{actor}</b> added the webhook <b>{target}</b>",
+      "WEBHOOK_UPDATED": "<b>{actor}</b> edited the webhook <b>{target}</b>",
+      "WEBHOOK_DELETED": "<b>{actor}</b> deleted the webhook <b>{target}</b>"
     }
   },
   "settings": {
@@ -224,6 +236,15 @@
       "description": "Once a day, warehouse managers with an email address get a list of the articles below their minimum that are not ordered yet. No email is sent on days without such articles.",
       "digestTime": "Time of the daily email",
       "digestTimeHint": "Server time (set TZ in docker-compose.yml)."
+    },
+    "api": {
+      "title": "REST API",
+      "description": "Scripts and other programs access stocca through /api/v1 with personal API keys, with the rights of the key's user.",
+      "enabled": "Enable the REST API",
+      "enabledHint": "When off, the API answers every request with 503. Keys can still be created.",
+      "rateLimit": "Rate limit",
+      "rateLimitHint": "Requests per minute per API key. 0 turns the limit off.",
+      "keys": "Manage API keys"
     }
   },
   "mail": {
@@ -245,5 +266,103 @@
     "testSent": "Test mail sent to {to}.",
     "lastDigest": "Last daily email: {date} · {sent} sent, {failed} failed.",
     "noDigestYet": "No daily email has been sent yet."
+  },
+  "apiKeys": {
+    "description": "Scripts and other programs use an API key to access stocca through the REST API, with your rights.",
+    "new": "New key",
+    "newTitle": "New API key",
+    "newDescription": "The key acts with your rights. Give it a name that tells you later what it is for.",
+    "name": "Name",
+    "namePlaceholder": "e.g. ticket system",
+    "key": "Key",
+    "owner": "User",
+    "access": "Access",
+    "accessHint": "Read only allows GET requests only, so no bookings.",
+    "readWrite": "Read & book",
+    "readOnly": "Read only",
+    "created": "Created",
+    "lastUsed": "Last used",
+    "expires": "Expires",
+    "never": "Never",
+    "noExpiry": "Never",
+    "days": "In {days} days",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke the key “{name}”?",
+    "revokeDescription": "Programs using this key lose access immediately. This cannot be undone.",
+    "revoked": "Key revoked",
+    "states": {
+      "active": "Active",
+      "revoked": "Revoked",
+      "expired": "Expired"
+    },
+    "showAll": "Keys of all users",
+    "empty": "No API keys yet",
+    "emptyHint": "Create a key to connect stocca to, for example, a ticket system.",
+    "disabled": "The REST API is switched off; requests are rejected.",
+    "openSettings": "Enable it in the settings",
+    "demo": "API keys cannot be created in the demo.",
+    "usage": "Send the key in the Authorization header. At most {limit, plural, =0 {unlimited requests} other {# requests per minute}}. All endpoints are listed in docs/API.md.",
+    "createdTitle": "Key created",
+    "createdDescription": "Copy the key now: it is shown only this once.",
+    "copy": "Copy",
+    "copied": "Key copied",
+    "done": "Done"
+  },
+  "webhooks": {
+    "description": "stocca sends selected events to Microsoft Teams, Slack or your own service.",
+    "new": "New webhook",
+    "newTitle": "New webhook",
+    "editTitle": "Edit webhook",
+    "formDescription": "Events are sent right away in the background; if that fails, the error is shown in the list.",
+    "name": "Name",
+    "namePlaceholder": "e.g. Teams channel IT store",
+    "url": "URL",
+    "format": "Format",
+    "formats": {
+      "JSON": "JSON (own service)",
+      "TEAMS": "Microsoft Teams",
+      "SLACK": "Slack"
+    },
+    "formatHints": {
+      "JSON": "stocca POSTs the event as JSON. With a secret it is signed (header X-Stocca-Signature).",
+      "TEAMS": "In the Teams channel, create the workflow “Post to a channel when a webhook request is received” and enter its URL.",
+      "SLACK": "Enter the URL of an “Incoming Webhook” of your Slack app."
+    },
+    "secret": "Secret",
+    "secretHint": "Optional. Signs every message with HMAC-SHA256 so the receiver can check where it came from.",
+    "warehouse": "Warehouse",
+    "allWarehouses": "All warehouses",
+    "events": "Events",
+    "eventNames": {
+      "booking_created": "Booking",
+      "stock_below_minimum": "Below minimum stock",
+      "stock_daily_digest": "Daily low-stock report",
+      "stocktake_completed": "Stocktake completed",
+      "reservation_created": "Reservation created",
+      "reservation_fulfilled": "Reservation issued",
+      "reservation_cancelled": "Reservation cancelled"
+    },
+    "eventHints": {
+      "booking_created": "Every withdrawal, receipt, transfer and adjustment.",
+      "stock_below_minimum": "As soon as a booking takes the stock below its minimum.",
+      "stock_daily_digest": "Once a day at the time of the stock email, per warehouse with order suggestions.",
+      "stocktake_completed": "With the number of counted articles and adjustments.",
+      "reservation_created": "A new reservation for a rollout.",
+      "reservation_fulfilled": "A reservation was issued completely.",
+      "reservation_cancelled": "A reservation was cancelled."
+    },
+    "active": "Active",
+    "inactive": "Inactive",
+    "lastDelivery": "Last delivery",
+    "never": "Never",
+    "failed": "Error",
+    "test": "Test",
+    "testSent": "Test message delivered (HTTP {status})",
+    "testFailed": "Test message failed",
+    "deleteTitle": "Delete the webhook “{name}”?",
+    "deleteDescription": "No more events will be sent to this URL.",
+    "empty": "No webhooks yet",
+    "emptyHint": "Create a webhook to see, for example, low stock in a Teams channel.",
+    "demo": "Webhooks cannot be created or changed in the demo."
   }
 }
