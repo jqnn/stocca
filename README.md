@@ -1,223 +1,441 @@
+<div align="center">
+
+<img src="public/favicon.svg" alt="stocca logo" width="96" height="96" />
+
 # stocca
 
-## 🇩🇪 | Deutsch
+**Barcode-driven inventory management for IT consumables.**
 
-### 🛠️ Einführung
+Track cables, adapters, peripherals, toner and other consumables across multiple warehouses,<br />
+book stock with a hand scanner or a phone camera, and never run out of what your team hands out every day.
 
-**stocca** ist ein Lagersystem für das Verbrauchsmaterial einer IT-Abteilung: Kabel, Adapter, Mäuse, Toner und Ähnliches. Bestände werden pro Artikel und Lager geführt und per Barcode gebucht, mit Handscanner oder Handykamera.
+[![CI](https://github.com/jqnn/stocca/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/jqnn/stocca/actions/workflows/ci.yaml)
+[![Docker Build](https://github.com/jqnn/stocca/actions/workflows/build.yaml/badge.svg?branch=main)](https://github.com/jqnn/stocca/actions/workflows/build.yaml)
+[![Container image](https://img.shields.io/badge/image-ghcr.io%2Fjqnn%2Fstocca-2496ED?logo=docker&logoColor=white)](https://github.com/jqnn/stocca/pkgs/container/stocca)
+![Node.js](https://img.shields.io/badge/node-%E2%89%A522-339933?logo=nodedotjs&logoColor=white)
+![Bun](https://img.shields.io/badge/bun-1.3-000000?logo=bun&logoColor=white)
 
-Die fachliche Spezifikation steht in [`docs/SPEC.md`](docs/SPEC.md).
+[Features](#features) ·
+[Quick start](#quick-start) ·
+[Configuration](#configuration) ·
+[Deployment](#deployment) ·
+[REST API](docs/API.md) ·
+[Development](#development)
 
-### ✨ Funktionen
-
-- **Artikel:** globaler Katalog mit Kategorie, Einheit, Hersteller, Lieferant, Bestelllink und Bild. Artikel werden deaktiviert, nicht gelöscht.
-- **Lager und Rollen:** mehrere Lager mit den Rollen Verwalter, Mitarbeiter und Leser. Jeder Benutzer ist automatisch Leser. Administratoren sind überall Verwalter.
-- **Scannen:** Seite *Scannen* für Handscanner (Tastatureingabe) und Handykamera. Modus Entnahme oder Zugang; derselbe Code erhöht die Menge, ein anderer Artikel bucht den vorherigen.
-- **Buchungen:** Entnahme, Zugang, Umbuchung, Anfangsbestand, Korrektur/Inventur und Storno. Das Journal ist filterbar. Negativer Bestand ist mit Warnung erlaubt.
-- **Nachbestellung:** Mindestbestand pro Lager, Nachbestellliste, Markierung „bestellt“ und eine tägliche E-Mail an die Verwalter.
-- **Etiketten:** Code128-Etiketten als PDF, als A4-Bogen (Standard: Avery 3474, 3 × 8) mit Startposition oder als Einzeletikett.
-- **Export:** Bestand und Buchungen als CSV (Semikolon, UTF-8, für Excel).
-- **Empfänger und Ticket:** Entnahmen mit Empfänger (Benutzer oder Freitext) und Ticketnummer, im Journal durchsuchbar.
-- **Inventur per Scan:** Lager zählen mit dem Scanner, Differenzen werden beim Abschluss gebucht.
-- **Sets:** mehrere Artikel unter einem Barcode (`SET-…`), z. B. ein Arbeitsplatz-Set, mit einem Scan gebucht.
-- **Reservierungen:** Material für geplante Rollouts zurücklegen und später in einem Schritt ausgeben.
-- **Zielbestand:** die Nachbestellliste schlägt eine Bestellmenge vor.
-- **Webhooks:** Benachrichtigungen an Microsoft Teams, Slack oder eigene Dienste.
-- **REST-API:** persönliche API-Schlüssel, siehe [docs/API.md](docs/API.md).
-
-### 🔧 Einrichtung nach dem ersten Start
-
-Beim Start wendet stocca ausstehende Migrationen automatisch an und legt so beim ersten Start alle Tabellen an. stocca richtet nur eine leere Datenbank ein; enthält sie schon fremde Tabellen, wird nichts migriert.
-
-Solange es noch keinen Benutzer gibt, leitet stocca auf die Seite **`/setup`** weiter. Dort legt man das erste Administratorkonto an (Benutzername, Passwort und optional E-Mail) und ist danach angemeldet. Im Demo-Modus entfällt das: die Demodaten werden beim Start geladen, und man landet direkt auf der Anmeldeseite.
-
-Sobald ein Benutzer existiert, ist `/setup` dauerhaft geschlossen. Bis dahin ist die Seite für jeden erreichbar, der die Instanz erreicht: die Einrichtung also direkt nach dem Start abschließen.
-
-Danach unter **Einstellungen** prüfen:
-
-1. **Artikel & Buchungen:** Barcode-Präfix (Standard `IT-`) und Storno-Zeitfenster für Mitarbeiter. Ein neues Präfix gilt nur für neue Artikel.
-2. **Etiketten:** Maße des Bogens und des Einzeletiketts. Mit *Testbogen* lässt sich ein PDF mit Rahmen drucken, um die Maße am Drucker zu prüfen. Im Druckdialog „Tatsächliche Größe“ (100 %) wählen.
-3. **Benachrichtigungen und E-Mail-Server:** Uhrzeit der täglichen Mail und SMTP-Server. Mit *Testmail senden* die Verbindung prüfen. Die E-Mail geht an die Verwalter eines Lagers, die eine E-Mail-Adresse haben; jeder kann sie im Benutzermenü abbestellen.
-
-Danach Kategorien und Lager anlegen. Wer Lager anlegen darf, legt die Einstellung *Lager anlegen* fest (Standard: Operator).
-
-### ⚙️ Installation
-
-Voraussetzungen: [Bun](https://bun.sh) (Paketmanager) und Node.js 22 oder neuer (Laufzeit).
-
-```bash
-git clone https://github.com/jqnn/stocca
-cd stocca
-bun install
-cp .env.example .env   # AUTH_SECRET und DATABASE_URL setzen
-bun run dev            # danach http://localhost:3000/setup öffnen
-```
-
-#### 🧾 Umgebungsvariablen
-
-| **Variable**       | **Pflicht**  | Beschreibung                                                                                                   | Beispiel                                   |
-|--------------------|:------------:|----------------------------------------------------------------------------------------------------------------|--------------------------------------------|
-| `AUTH_SECRET`      |      ✅      | Schlüssel zum Signieren der Session-Cookies. Erzeugen mit `openssl rand -base64 32`.                            | `kq7…` (zufällig, 32+ Bytes)               |
-| `DATABASE_URL`     |      ✅      | Verbindung zur MySQL/MariaDB-Datenbank (Sonderzeichen im Passwort URL-kodieren).                               | `mysql://user:passwort@host:port/stocca`   |
-| `AUTH_URL`         |      ❌      | Öffentliche Basis-URL von stocca. In Produktion empfohlen.                                                      | `https://stocca.example.com`               |
-| `AUTH_TRUST_HOST`  |      ❌      | `X-Forwarded-*`-Headern eines Reverse Proxys vertrauen.                                                         | `true`                                     |
-| `ADMIN_PASSWORD`   |      ❌      | Nur mit `DEMO=true`: Passwort des Kontos `admin` der Demodaten. Sonst wird der Administrator auf `/setup` angelegt. | `admin1234`                            |
-| `DEMO`             |      ❌      | Demo-Modus. ⚠️ `true` **ersetzt bei jedem Start und jedem Reset alle Daten durch Beispieldaten** – nur für öffentliche Demos! Siehe „Demo-Modus“ unten. | `false` |
-| `DEMO_PASSWORD`    |      ❌      | Passwort des Kontos `demo` (nur mit `DEMO=true`).                                                               | `demo1234`                                 |
-| `SKIP_MIGRATIONS`  |      ❌      | `true` startet ohne ausstehende Migrationen anzuwenden (dann unter Einstellungen → Datenbank anwenden).        | `false`                                    |
-| `DB_WAIT_RETRIES`  |      ❌      | Wie oft stocca beim Start versucht, die Datenbank zu erreichen (alle 2 s).                                     | `30`                                       |
-| `PRISMA_CLI`       |      ❌      | Pfad zur Prisma-CLI (`prisma/build/index.js`), mit der stocca Migrationen anwendet. Im Docker-Image gesetzt; lokal wird `node_modules/prisma` genutzt. | `/opt/prisma-cli/node_modules/prisma/build/index.js` |
-| `DEMO_RESET_INTERVAL` |   ❌      | Minuten zwischen zwei automatischen Resets der Demodaten (nur mit `DEMO=true`, `0` = nur beim Start).           | `60`                                       |
-| `DEMO_LOCALE`      |      ❌      | Sprache der Beispieldaten: `en-US` oder `de-DE` (nur mit `DEMO=true`).                                          | `de-DE`                                    |
-| `TZ`               |      ❌      | Zeitzone des Servers. Gilt für die Uhrzeit der täglichen E-Mail, Journaldaten und CSV-Exporte. Compose-Standard: `Europe/Berlin`. | `Europe/Berlin` |
-| `NODE_EXTRA_CA_CERTS` |   ❌      | PEM-Datei mit zusätzlichen Stammzertifikaten, z. B. wenn der SMTP-Server ein Zertifikat einer internen CA nutzt. | `/certs/internal-ca.pem` |
-| `MARIADB_PASSWORD` | ✅ (Compose) | Nur für `docker-compose.yml`: Passwort des MariaDB-Benutzers, daraus wird `DATABASE_URL` gebaut.               | Ausgabe von `openssl rand -hex 24`         |
-
-#### 🗄️ Datenbankschema & Migrationen
-
-stocca wendet ausstehende Migrationen bei jedem Start automatisch an (`prisma migrate deploy`, löscht nie Daten) und wartet dafür bis zu `DB_WAIT_RETRIES` × 2 s auf die Datenbank. Mit `SKIP_MIGRATIONS=true` startet stocca ohne zu migrieren. Unter **Einstellungen → Datenbank** zeigt stocca jede Migration mit ihrem Zustand (angewendet, ausstehend, fehlgeschlagen, verändert, unbekannt), und **Integrität prüfen** vergleicht die tatsächlichen Tabellen mit `prisma/schema.prisma` (`prisma migrate diff`, nur lesend). Stehen Migrationen aus (z. B. mit `SKIP_MIGRATIONS=true`), weist die Seitenleiste Administratoren darauf hin, und sie lassen sich dort anwenden. Vor Updates eine Sicherung der Datenbank anlegen.
-
-| Befehl                | Zweck                                                                                       |
-|-----------------------|---------------------------------------------------------------------------------------------|
-| `bun run db:migrate`  | Ausstehende Migrationen von der Kommandozeile anwenden (`prisma migrate deploy`).           |
-| `bun run db:generate` | Nach einer Änderung an `prisma/schema.prisma` eine neue Migration erzeugen. Nur Entwicklung. |
-
-#### 🐳 Docker
-
-```bash
-cp .env.example .env   # AUTH_SECRET, MARIADB_PASSWORD (und AUTH_URL) setzen
-docker compose up -d
-```
-
-Danach `/setup` im Browser öffnen und den Administrator anlegen. Beim Start wartet der Server auf die Datenbank und wendet ausstehende Migrationen an. Nur die Migrationen, ohne den Server zu starten:
-
-```bash
-docker compose run --rm web migrate
-```
-
-Die tägliche E-Mail verschickt der laufende Server selbst; ein Cronjob ist nicht nötig.
-
-> **HTTPS ist Pflicht für das Scannen mit dem Handy.** Browser geben die Kamera nur in einem sicheren Kontext frei. Betreibe stocca deshalb hinter einem Reverse Proxy mit HTTPS. Der Proxy muss außerdem `X-Forwarded-For` / `X-Real-IP` überschreiben, weil die Anmelde- und Anfragebegrenzung die Client-IP daraus liest.
-
-#### 🧪 Demo-Modus
-
-Mit `DEMO=true` läuft stocca als öffentliche Demo:
-
-- **Beispieldaten:** eine IT-Abteilung mit drei Lagern (plus einem archivierten), Kategorien, IT-Verbrauchsmaterial und einigen Wochen Buchungen (Entnahmen, Wareneingänge, Umbuchungen, eine Inventurkorrektur und ein Storno), zwei Sets und eine offene Reservierung. Einige Bestände liegen unter dem Mindestbestand, zum Teil schon nachbestellt. Dazu die Konten `admin`, `demo` (Operator, Lagerverwalter im Hauptlager) und drei Beispiel-Kolleg/innen ohne Anmeldung. Die Sprache wird über `DEMO_LOCALE` gesetzt.
-- **Einrichtung:** beim Start werden die Migrationen angewendet und die Demodaten geladen; man landet direkt auf der Anmeldeseite, ohne `/setup`.
-- **Automatischer Reset:** alle Daten werden bei jedem Start und alle `DEMO_RESET_INTERVAL` Minuten ersetzt (nur, wenn keine Migration aussteht) (an der Uhrzeit ausgerichtet, z. B. zu jeder vollen Stunde). Konten, Lager und Artikel behalten ihre IDs, Besucher bleiben also angemeldet. Verzeichnis-Sync, Audit-Aufräumen und die tägliche E-Mail laufen in der Demo nicht.
-- **Anmeldung per Klick:** die Login-Seite zeigt die Konten `demo` und `admin` mit Passwort. In der Seitenleiste läuft ein Countdown bis zum nächsten Reset.
-- **Gesperrt**, weil Besucher es missbrauchen könnten:
-  - Artikelfotos und Bestelllinks hinzufügen (wären für alle Besucher sichtbar); die Bestelllinks der Beispieldaten bleiben.
-  - E-Mail: SMTP-Einstellungen und Testmail (sonst könnte der Server Mails an beliebige Adressen schicken).
-  - AD-/LDAP-Anbindungen anlegen (sonst könnten Besucher den Server beliebige Hosts ansprechen lassen).
-  - Anfragebegrenzung ändern (schützt die Demo vor ihren eigenen Besuchern).
-  - API-Schlüssel anlegen, die REST-API einschalten und Webhooks einrichten (sonst könnte der Server beliebige URLs aufrufen).
-  - Die Konten `admin` und `demo` deaktivieren oder ihre Rolle bzw. E-Mail-Adresse ändern.
-
-#### 🧪 Tests
-
-```bash
-bun run test   # Unit-Tests (Vitest; nicht `bun test`)
-bun run lint
-```
-
-Der Integrationstest für Buchungen läuft gegen eine echte MariaDB mit angewendeten Migrationen und wird ohne `TEST_DATABASE_URL` übersprungen. Er legt Testdaten an und räumt sie nicht weg, also nur eine Wegwerf-Datenbank verwenden:
-
-```bash
-docker run -d --name stocca-test-db -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=stocca -p 33079:3306 mariadb:11
-DATABASE_URL=mysql://root:root@localhost:33079/stocca bun run db:migrate
-TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca bunx vitest run bookings.integration
-```
+</div>
 
 ---
 
-## 🇬🇧 | English
+## Table of contents
 
-### 🛠️ Introduction
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Quick start](#quick-start)
+  - [Docker Compose (recommended)](#docker-compose-recommended)
+  - [Local installation](#local-installation)
+- [First-run setup](#first-run-setup)
+- [Configuration](#configuration)
+- [Deployment](#deployment)
+  - [Reverse proxy and HTTPS](#reverse-proxy-and-https)
+  - [Database migrations](#database-migrations)
+  - [Upgrading](#upgrading)
+- [Demo mode](#demo-mode)
+- [Integrations](#integrations)
+- [Development](#development)
+  - [Scripts](#scripts)
+  - [Project structure](#project-structure)
+  - [Testing](#testing)
+  - [Continuous integration](#continuous-integration)
+- [Security](#security)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
 
-**stocca** is an inventory system for an IT department's consumables: cables, adapters, mice, toner and the like. Stock is kept per item and warehouse and booked by barcode, with a hand scanner or a phone camera.
+---
 
-The functional specification (in German) is in [`docs/SPEC.md`](docs/SPEC.md).
+## Overview
 
-### ✨ Features
+stocca is a self-hosted inventory system built for the consumables an IT department hands out every day. Stock is tracked as a **quantity per item and warehouse**: there are no serial numbers and no asset lifecycle, which keeps booking fast enough to happen at the shelf.
 
-- **Items:** a global catalog with category, unit, manufacturer, supplier, order link and image. Items are deactivated, never deleted.
-- **Warehouses and roles:** several warehouses with the roles manager, staff and reader. Every user is a reader automatically. Admins are managers everywhere.
-- **Scanning:** the *Scan* page works with a hand scanner (keyboard input) and a phone camera. Withdrawal or receipt mode; the same code raises the quantity, another item books the previous one.
-- **Bookings:** withdrawal, receipt, transfer, initial stock, correction/stocktaking and reversal. The journal can be filtered. Negative stock is allowed with a warning.
-- **Reordering:** minimum stock per warehouse, a reorder list, an "ordered" mark and a daily email to the managers.
-- **Labels:** Code128 labels as PDF, on an A4 sheet (default: Avery 3474, 3 × 8) with a start position or as single labels.
-- **Export:** stock and bookings as CSV (semicolon, UTF-8, for Excel).
-- **Recipient and ticket:** withdrawals record a recipient (user or free text) and a ticket number, searchable in the journal.
-- **Stocktaking by scan:** count a warehouse with the scanner; differences are booked on completion.
-- **Kits:** several items under one barcode (`SET-…`), e.g. a workstation kit, booked with one scan.
+Every item gets an immutable Code128 barcode. Staff book withdrawals and receipts by scanning that barcode with a USB hand scanner or a phone camera, and stocca keeps a complete, filterable journal of every movement. Minimum stock levels drive a reorder list and a daily email, so shortages are visible before they become a problem.
+
+| | |
+|---|---|
+| **Scope** | IT consumables (cables, adapters, mice, keyboards, toner, …) |
+| **Not in scope** | Serial numbers, asset management, purchasing with prices, unit conversion, CSV import |
+| **Interface languages** | German (default), English |
+| **Deployment** | Single Docker container plus MySQL/MariaDB |
+
+The full functional specification is available in [`docs/SPEC.md`](docs/SPEC.md) (German).
+
+## Features
+
+### Inventory
+
+- **Global item catalog** with category, unit, manufacturer, supplier, order link and image. Items are deactivated, never deleted, so the history stays intact.
+- **Multiple warehouses** with their own stock levels, minimum stock and target stock. Warehouses are archived rather than deleted once their stock is zero.
+- **Complete booking journal** covering withdrawals, receipts, transfers, initial stock, corrections and reversals, filterable and searchable. Negative stock is allowed with a warning, so real-world mistakes never block a booking.
+- **Recipient and ticket tracking:** withdrawals record a recipient (user or free text) and a ticket number for traceability.
+
+### Scanning and labels
+
+- **Scan page** for USB hand scanners (keyboard input) and phone cameras, in withdrawal or receipt mode. Scanning the same code again raises the quantity; scanning a different item books the previous one.
+- **Code128 labels** as PDF, either on A4 sheets (default: Avery 3474, 3 × 8) with a selectable start position or as single labels. A test sheet with frames helps calibrate printers.
+
+### Operations
+
+- **Stocktaking by scan:** count a warehouse with the scanner; differences are booked when the stocktake is completed.
+- **Kits:** bundle several items under one barcode (`SET-…`), for example a workstation kit, and book them with a single scan.
 - **Reservations:** set stock aside for planned rollouts and issue it in one step later.
-- **Target stock:** the reorder list suggests an order quantity.
-- **Webhooks:** notifications to Microsoft Teams, Slack or your own services.
-- **REST API:** personal API keys, see [docs/API.md](docs/API.md).
+- **Reordering:** reorder list with suggested order quantities based on target stock, an "ordered" marker and a daily summary email to warehouse managers.
+- **CSV export** of stock and bookings (semicolon-separated, UTF-8, Excel-compatible).
 
-### 🔧 Setup after the first start
+### Administration
 
-On start, stocca applies pending migrations automatically, so the first start creates all tables. stocca only sets up an empty database; if it already has other tables, nothing is migrated.
+- **Role-based access control** with global roles (`ADMINISTRATOR`, `OPERATOR`, `USER`) and per-warehouse roles (manager, staff, reader). Every user can read every warehouse; administrators manage every warehouse.
+- **Authentication** with local accounts, Active Directory or LDAP, including just-in-time provisioning and periodic directory sync.
+- **Audit log**, configurable login and request rate limits, and a database page that shows the migration state and checks schema integrity.
+- **REST API** with personal API keys (optionally read-only and expiring) and **webhooks** for Microsoft Teams, Slack or your own services.
 
-While there is no user yet, stocca redirects to **`/setup`**. There you create the first administrator account (user name, password and optionally an email) and are signed in afterwards. Demo mode skips this: the demo data is loaded on start and you land on the sign-in page right away.
+## Architecture
 
-As soon as a user exists, `/setup` is closed for good. Until then anyone who can reach the instance can open it, so finish the setup right after the first start.
+```mermaid
+flowchart LR
+    subgraph Clients
+        B[Browser<br/>desktop and phone]
+        S[USB hand scanner]
+        X[Scripts and tools]
+    end
 
-Then check **Settings**:
+    subgraph stocca["stocca (Node.js 22)"]
+        UI[Next.js App Router<br/>React UI]
+        T[tRPC API]
+        R["REST API<br/>/api/v1"]
+        J[Background jobs<br/>daily digest, directory sync]
+    end
 
-1. **Items & bookings:** barcode prefix (default `IT-`) and the undo window for staff. A new prefix applies only to new items.
-2. **Labels:** sizes of the sheet and the single label. *Test sheet* prints a PDF with frames so you can check the sizes on your printer. Print at "Actual size" (100 %).
-3. **Notifications and Email server:** time of the daily email and the SMTP server. A test email checks the connection. The email goes to the managers of a warehouse who have an email address; each user can turn it off in the user menu.
+    DB[(MySQL / MariaDB)]
+    DIR[AD / LDAP]
+    SMTP[SMTP server]
+    WH[Teams / Slack / HTTP]
 
-Then create categories and warehouses. The setting *Create warehouses* controls who may create them (default: operator).
-
-### ⚙️ Installation
-
-Requires [Bun](https://bun.sh) (package manager) and Node.js 22 or newer (runtime).
-
-```bash
-git clone https://github.com/jqnn/stocca
-cd stocca
-bun install
-cp .env.example .env   # set AUTH_SECRET and DATABASE_URL
-bun run dev            # then open http://localhost:3000/setup
+    S -- keyboard input --> B
+    B -- HTTPS --> UI --> T
+    X -- Bearer API key --> R
+    T --> DB
+    R --> DB
+    J --> DB
+    T -. sign-in, sync .-> DIR
+    J --> SMTP
+    T --> WH
+    R --> WH
 ```
 
-stocca applies pending migrations on every start (`prisma migrate deploy`, never drops data) and waits up to `DB_WAIT_RETRIES` × 2 s for the database. `SKIP_MIGRATIONS=true` starts without migrating. **Settings → Database** lists every migration with its state (applied, pending, failed, modified, unknown), and **Check integrity** compares the actual tables with `prisma/schema.prisma` (`prisma migrate diff`, read-only). If migrations are pending (e.g. with `SKIP_MIGRATIONS=true`), the sidebar tells administrators and they can apply them there. Back up the database before updates. With Docker, `docker compose run --rm web migrate` only applies the migrations.
+| Layer | Technology |
+|---|---|
+| Framework | [Next.js 15](https://nextjs.org) (App Router), [React 19](https://react.dev) |
+| API | [tRPC 11](https://trpc.io) for the UI, a versioned REST API at `/api/v1` for integrations |
+| Data | [Prisma 6](https://www.prisma.io) on MySQL or MariaDB |
+| Authentication | [Better Auth](https://www.better-auth.com) with a credentials plugin, Argon2 password hashing, [ldapts](https://github.com/ldapts/ldapts) |
+| UI | [Tailwind CSS 4](https://tailwindcss.com), [Radix UI](https://www.radix-ui.com), [TanStack Table](https://tanstack.com/table) |
+| Barcodes and PDF | [ZXing](https://github.com/zxing-js/browser) (camera scanning), [pdf-lib](https://pdf-lib.js.org) (labels) |
+| Internationalization | [next-intl](https://next-intl.dev) |
+| Tooling | [Bun](https://bun.sh) (package manager and script runner), [Vitest](https://vitest.dev), ESLint, Prettier |
 
-The environment variables, database commands and Docker setup are the same as in the German section above. `.env.example` describes every variable. Two of them matter for the inventory features:
+## Quick start
 
-- `TZ` sets the server time zone. The daily email time, journal dates and CSV exports use it. Compose defaults to `Europe/Berlin`.
-- `NODE_EXTRA_CA_CERTS` points to a PEM file with extra root certificates, for example when the SMTP server uses a certificate from an internal CA.
+### Docker Compose (recommended)
 
-The running server sends the daily email itself; no cron job is needed.
+**Prerequisites:** Docker Engine with the Compose plugin.
 
-#### 🧪 Demo mode
+The image is published as a multi-architecture build (`linux/amd64`, `linux/arm64`) at `ghcr.io/jqnn/stocca`.
 
-With `DEMO=true`, stocca runs as a public demo. ⚠️ It **replaces all data with sample data on every start and every reset**, so use it for a public demo instance only.
+```bash
+git clone https://github.com/jqnn/stocca.git
+cd stocca
+cp .env.example .env
+```
 
-| Variable              | Description                                                                          | Example    |
-|-----------------------|--------------------------------------------------------------------------------------|------------|
-| `DEMO`                | Turns demo mode on.                                                                  | `false`    |
-| `DEMO_PASSWORD`       | Password of the `demo` account.                                                      | `demo1234` |
-| `ADMIN_PASSWORD`      | Password of the `admin` account.                                                     | `admin1234`|
-| `DEMO_RESET_INTERVAL` | Minutes between two automatic resets, aligned to the clock. `0` resets on start only. | `60`       |
-| `DEMO_LOCALE`         | Language of the sample data: `en-US` or `de-DE`.                                     | `en-US`    |
+Set the required secrets in `.env`:
 
-- **Sample data:** an IT department with three warehouses (plus an archived one), categories, IT consumables and a few weeks of bookings (withdrawals, receipts, transfers, a stocktaking correction and a reversal), two kits and an open reservation. Some stock is below its minimum, part of it already reordered. The accounts are `admin`, `demo` (operator, manager of the main store) and three sample colleagues who cannot sign in.
-- **Setup:** the migrations are applied and the demo data is loaded on start; you land on the sign-in page right away, without `/setup`.
-- **Automatic reset:** all data is replaced on every start and every `DEMO_RESET_INTERVAL` minutes (unless a migration is pending). Accounts, warehouses and articles keep their ids, so visitors stay signed in. Directory sync, audit log cleanup and the daily email do not run.
-- **One-click sign-in:** the login page shows the `demo` and `admin` accounts with their passwords. The sidebar counts down to the next reset.
-- **Locked**, because visitors could misuse it:
-  - adding article photos and order links (every visitor would see them); the order links of the sample data stay,
-  - email: the SMTP settings and the test mail (the server could otherwise send mail to any address),
-  - adding AD/LDAP connections (visitors could otherwise make the server connect to any host),
-  - creating API keys, switching on the REST API and setting up webhooks (the server could otherwise call any URL),
+```bash
+AUTH_SECRET="$(openssl rand -base64 32)"
+MARIADB_PASSWORD="$(openssl rand -hex 24)"
+AUTH_URL="https://stocca.example.com"   # recommended in production
+```
+
+Start the stack:
+
+```bash
+docker compose up -d
+```
+
+stocca waits for the database, applies all pending migrations and listens on port `3000`. Continue with the [first-run setup](#first-run-setup).
+
+### Local installation
+
+**Prerequisites:**
+
+- [Bun](https://bun.sh) 1.3 or newer (package manager and script runner)
+- [Node.js](https://nodejs.org) 22 or newer (runtime for Next.js, Prisma and Vitest)
+- A MySQL or MariaDB database
+
+```bash
+git clone https://github.com/jqnn/stocca.git
+cd stocca
+bun install                # also runs `prisma generate`
+cp .env.example .env       # set AUTH_SECRET and DATABASE_URL
+bun run dev
+```
+
+Open <http://localhost:3000/setup> to create the first administrator.
+
+## First-run setup
+
+1. **Create the administrator.** As long as no user exists, stocca redirects every request to **`/setup`**, where you create the first administrator account (user name, password and an optional email address). You are signed in afterwards.
+
+   > [!WARNING]
+   > Until the first user exists, `/setup` is reachable by anyone who can reach the instance. Complete the setup immediately after the first start. Once a user exists, `/setup` is closed permanently.
+
+2. **Review the settings** under **Settings**:
+
+   | Section | What to check |
+   |---|---|
+   | Items & bookings | Barcode prefix (default `IT-`; a new prefix applies to new items only) and the reversal window for staff. |
+   | Labels | Sheet and single-label dimensions. Print a **test sheet** at *Actual size* (100 %) to verify them on your printer. |
+   | Notifications and email server | Time of the daily summary email and the SMTP server. Send a test email to verify the connection. |
+
+   To sign users in through Active Directory or LDAP, add a connection under **Authentication methods**.
+
+3. **Create categories and warehouses.** The *Create warehouses* setting controls which global role may create them (default: `OPERATOR`).
+
+4. **Record the initial stock.** Create items, book the counted quantity per warehouse as *initial stock* and print the labels.
+
+The daily summary email goes to every warehouse manager with an email address. Users can unsubscribe in the user menu.
+
+## Configuration
+
+stocca is configured through environment variables. [`.env.example`](.env.example) documents each of them; application settings such as SMTP, labels and rate limits are managed in the UI under **Settings**.
+
+### Core
+
+| Variable | Required | Default | Description |
+|---|:---:|---|---|
+| `AUTH_SECRET` | ✅ | – | Secret used to sign session cookies; at least 32 characters in production. Generate with `openssl rand -base64 32`. |
+| `DATABASE_URL` | ✅ | – | MySQL/MariaDB connection string, e.g. `mysql://user:password@host:3306/stocca`. URL-encode special characters in the password. |
+| `AUTH_URL` | | – | Public base URL, e.g. `https://stocca.example.com`. Recommended in production. `NEXTAUTH_URL` is accepted as a legacy alias. |
+| `AUTH_TRUST_HOST` | | `true` | Trust the `X-Forwarded-*` headers of a reverse proxy. Set to `false` if stocca is reachable without a proxy that overwrites them. |
+| `TZ` | | `Europe/Berlin` (Compose) | Server time zone, used for the daily email, journal dates and CSV exports. |
+| `NODE_EXTRA_CA_CERTS` | | – | PEM file with additional root certificates, e.g. for an SMTP server with a certificate from an internal CA. |
+
+### Startup and migrations
+
+| Variable | Default | Description |
+|---|---|---|
+| `SKIP_MIGRATIONS` | `false` | Start without applying pending migrations. Apply them later under **Settings → Database**. |
+| `DB_WAIT_RETRIES` | `30` | Number of attempts to reach the database on start, 2 seconds apart. |
+| `PRISMA_CLI` | `node_modules/prisma` | Path to the Prisma CLI used for migrations. Preset in the Docker image. |
+
+### Docker Compose
+
+| Variable | Required | Description |
+|---|:---:|---|
+| `MARIADB_PASSWORD` | ✅ | Password of the `stocca` MariaDB user. Compose builds `DATABASE_URL` from it. Use a URL-safe value, e.g. `openssl rand -hex 24`. |
+
+The demo mode variables are described under [Demo mode](#demo-mode).
+
+## Deployment
+
+### Reverse proxy and HTTPS
+
+Run stocca behind a reverse proxy that terminates TLS (for example nginx, Traefik or Caddy).
+
+> [!IMPORTANT]
+> **HTTPS is required for phone scanning.** Browsers only grant camera access in a secure context.
+>
+> The proxy must **overwrite** the `X-Forwarded-For` and `X-Real-IP` headers. The login and request rate limits read the client IP from them, so client-supplied values would let attackers bypass the limits.
+
+The container runs as the unprivileged `node` user and exposes port `3000`. The daily email and directory sync run inside the server process; no external cron job is required.
+
+### Database migrations
+
+stocca applies pending migrations automatically on every start using `prisma migrate deploy`, which never drops data. It only initializes an **empty** database: if the database already contains unrelated tables, nothing is migrated.
+
+**Settings → Database** lists every migration with its state (applied, pending, failed, modified, unknown). **Check integrity** compares the live schema with `prisma/schema.prisma` in read-only mode. When migrations are pending, administrators see a notice in the sidebar and can apply them from there.
+
+To apply migrations without starting the server:
+
+```bash
+# Docker
+docker compose run --rm web migrate
+
+# Local
+bun run db:migrate
+```
+
+### Upgrading
+
+1. **Back up the database.**
+2. Pull the new image: `docker compose pull`.
+3. Restart: `docker compose up -d`. Pending migrations are applied on start.
+4. Verify the migration state under **Settings → Database**.
+
+Images are tagged `latest` (branch `main`), `development` (branch `development`) and with the short commit SHA. Pin a SHA tag in production for reproducible deployments.
+
+## Demo mode
+
+> [!CAUTION]
+> With `DEMO=true`, stocca **replaces all data with sample data on every start and every reset**. Use it only for a dedicated public demo instance, never with production data.
+
+| Variable | Default | Description |
+|---|---|---|
+| `DEMO` | `false` | Enables demo mode. |
+| `ADMIN_PASSWORD` | – | Password of the demo `admin` account. |
+| `DEMO_PASSWORD` | – | Password of the demo `demo` account. |
+| `DEMO_RESET_INTERVAL` | `60` | Minutes between automatic resets, aligned to the clock. `0` resets on start only. |
+| `DEMO_LOCALE` | `en-US` | Language of the sample data: `en-US` or `de-DE`. |
+
+<details>
+<summary><strong>Demo mode behavior</strong></summary>
+
+- **Sample data:** an IT department with three active warehouses and one archived warehouse, categories, consumables and several weeks of bookings (withdrawals, receipts, transfers, a stocktaking correction and a reversal), two kits and an open reservation. Some items are below their minimum stock, some already reordered.
+- **Accounts:** `admin`, `demo` (operator and manager of the main warehouse) and three sample colleagues who cannot sign in. The sign-in page offers one-click login for `admin` and `demo`.
+- **Setup:** migrations are applied and the sample data is loaded on start; `/setup` is skipped.
+- **Automatic reset:** all data is replaced on start and every `DEMO_RESET_INTERVAL` minutes, unless a migration is pending. Accounts, warehouses and items keep their IDs, so visitors stay signed in. A countdown in the sidebar shows the next reset. Directory sync, audit log cleanup and the daily email are disabled.
+- **Locked features**, because visitors could misuse them:
+  - adding item photos and order links (visible to every visitor); the sample order links remain,
+  - SMTP settings and test emails (the server could send mail to arbitrary addresses),
+  - adding AD/LDAP connections (the server could connect to arbitrary hosts),
+  - creating API keys, enabling the REST API and configuring webhooks (the server could call arbitrary URLs),
   - changing the rate limits (they protect the demo from its own visitors),
   - deactivating the `admin` and `demo` accounts or changing their role or email address.
 
-The booking integration test runs against a real MariaDB with the migrations applied and is skipped without `TEST_DATABASE_URL`. It creates test data and does not remove it, so use a throwaway database only (commands in the German section).
+</details>
 
-> **Phone scanning needs HTTPS.** Browsers only allow camera access in a secure context, so run stocca behind a reverse proxy with HTTPS. The proxy must also overwrite `X-Forwarded-For` / `X-Real-IP`, because the login and request limits read the client IP from them.
+## Integrations
+
+### REST API
+
+External systems such as ticketing, rollout tooling or monitoring access stocca through a versioned REST API at `/api/v1`. It enforces the same permissions, validation and booking rules as the web interface.
+
+```bash
+curl -H "Authorization: Bearer stk_…" https://stocca.example.com/api/v1/articles
+```
+
+- An administrator enables the API under **Settings → REST API** and sets the rate limit (default: 120 requests per minute per key).
+- Users create personal API keys that act with their own permissions, optionally read-only and with an expiry date.
+- Keys are shown once; stocca stores only their SHA-256 hash. Administrators can view and revoke every key.
+
+See [`docs/API.md`](docs/API.md) for the endpoint reference and error codes.
+
+### Webhooks
+
+Administrators can send events to Microsoft Teams (Adaptive Card), Slack (Incoming Webhook) or any HTTP endpoint (JSON), optionally scoped to a single warehouse.
+
+| Event | Trigger |
+|---|---|
+| `booking.created` | Any booking, including kits, stocktakes, reservations and reversals |
+| `stock.below_minimum` | A booking takes stock below its minimum |
+| `stock.daily_digest` | Daily, per warehouse with items below minimum |
+| `stocktake.completed` | A stocktake was completed |
+| `reservation.created` / `.fulfilled` / `.cancelled` | Reservation lifecycle |
+
+## Development
+
+### Scripts
+
+| Command | Description |
+|---|---|
+| `bun run dev` | Start the development server with Turbopack. |
+| `bun run build` | Create a production build. |
+| `bun run start` | Serve the production build. |
+| `bun run check` | Run lint and type checks. |
+| `bun run lint` / `lint:fix` | Run ESLint, optionally with fixes. |
+| `bun run typecheck` | Run the TypeScript compiler without emitting. |
+| `bun run format:check` / `format:write` | Check or apply Prettier formatting. |
+| `bun run test` / `test:watch` | Run the unit tests with Vitest. |
+| `bun run db:migrate` | Apply pending migrations (`prisma migrate deploy`). |
+| `bun run db:generate` | Create a new migration after changing `prisma/schema.prisma` (development only). |
+| `bun run db:studio` | Open Prisma Studio. |
+
+### Project structure
+
+```text
+.
+├── docs/                  # Functional specification and REST API reference
+├── i18n/                  # next-intl locale configuration
+├── prisma/
+│   ├── migrations/        # SQL migrations, applied on start
+│   └── schema.prisma      # Database schema
+├── public/                # Static assets and icons
+├── scripts/               # Maintenance scripts (e.g. locale consistency check)
+├── src/
+│   ├── app/               # Next.js routes: dashboard, setup, API route handlers
+│   ├── components/        # UI components
+│   ├── lib/               # Shared, framework-independent logic (barcodes, CSV, reorder)
+│   ├── messages/          # Translations (de-DE, en-US)
+│   ├── server/            # Server-side domain logic, auth, jobs, REST and tRPC API
+│   └── trpc/              # tRPC client setup
+├── Dockerfile             # Multi-stage production image
+└── docker-compose.yml     # stocca + MariaDB
+```
+
+### Testing
+
+Unit tests run with Vitest. Use `bun run test`, **not** `bun test`, which would start Bun's own test runner.
+
+```bash
+bun run test
+bun run check
+```
+
+Integration tests (`*.integration.test.ts`) run against a real MariaDB with all migrations applied and are skipped unless `TEST_DATABASE_URL` is set. They create test data without cleaning up, so **always use a disposable database**:
+
+```bash
+docker run -d --name stocca-test-db \
+  -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=stocca \
+  -p 33079:3306 mariadb:11
+
+DATABASE_URL=mysql://root:root@localhost:33079/stocca bun run db:migrate
+TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca bunx vitest run integration
+```
+
+### Continuous integration
+
+| Workflow | Trigger | Purpose |
+|---|---|---|
+| [`ci.yaml`](.github/workflows/ci.yaml) | Pull requests, pushes to `main` and `development` | Typecheck, lint, unit tests and production build |
+| [`build.yaml`](.github/workflows/build.yaml) | Pushes to `main` and `development`; pull requests touching the image | Native multi-arch Docker build, published to GHCR |
+
+Dependency updates are managed by Dependabot.
+
+## Security
+
+- Passwords are hashed with Argon2; API keys are stored as SHA-256 hashes only.
+- Login and request rate limits are configurable by administrators.
+- Users are deactivated rather than deleted, and administrative actions are recorded in the audit log.
+- The production image runs as a non-root user and contains no package manager.
+
+To report a vulnerability, please contact the maintainers privately via [GitHub security advisories](https://github.com/jqnn/stocca/security/advisories/new) instead of opening a public issue.
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| [`docs/SPEC.md`](docs/SPEC.md) | Functional specification (German) |
+| [`docs/API.md`](docs/API.md) | REST API and webhook reference |
+| [`.env.example`](.env.example) | Annotated list of all environment variables |
+
+## Contributing
+
+1. Create a branch from `main`.
+2. Keep changes focused and follow the existing code style.
+3. Run `bun run check` and `bun run test` before opening a pull request.
+4. Add a migration with `bun run db:generate` for every schema change.
+5. Add translations for both `de-DE` and `en-US` for any new user-facing text.
+6. Use [Conventional Commits](https://www.conventionalcommits.org) for commit messages and pull request titles (`feat:`, `fix:`, `build:`, …).
+
+## License
+
+This repository does not include a license yet. Until one is added, all rights are reserved by the copyright holder.
