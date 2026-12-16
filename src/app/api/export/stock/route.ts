@@ -31,6 +31,7 @@ export async function GET(request: Request) {
     ...warehouses.flatMap((warehouse) => [
       `${warehouse.name}: ${t("inventory.stock.quantity")}`,
       `${warehouse.name}: ${t("inventory.stock.minQuantity")}`,
+      `${warehouse.name}: ${t("inventory.stock.targetQuantity")}`,
       `${warehouse.name}: ${t("inventory.stock.location")}`,
     ]),
     t("inventory.stock.total"),
@@ -42,7 +43,12 @@ export async function GET(request: Request) {
     t(`common.unitNames.${row.unit}`),
     ...warehouses.flatMap((warehouse) => {
       const cell = row.stock[warehouse.id];
-      return [cell?.quantity ?? 0, cell?.minQuantity ?? 0, cell?.location];
+      return [
+        cell?.quantity ?? 0,
+        cell?.minQuantity ?? 0,
+        cell?.targetQuantity ?? 0,
+        cell?.location,
+      ];
     }),
     row.total,
   ]);

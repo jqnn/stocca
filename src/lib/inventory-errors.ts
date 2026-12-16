@@ -25,6 +25,18 @@ export const INVENTORY_ERRORS = {
   /** Mail is not configured or switched off. */
   MAIL_DISABLED: "MAIL_DISABLED",
   MAIL_FAILED: "MAIL_FAILED",
+  /** Only one stocktake per warehouse may be open. */
+  STOCKTAKE_OPEN_EXISTS: "STOCKTAKE_OPEN_EXISTS",
+  /** The stocktake was completed or cancelled. */
+  STOCKTAKE_CLOSED: "STOCKTAKE_CLOSED",
+  /** A kit without articles cannot be booked. */
+  KIT_EMPTY: "KIT_EMPTY",
+  /** The reservation was fulfilled or cancelled. */
+  RESERVATION_CLOSED: "RESERVATION_CLOSED",
+  /** A reservation without articles cannot be fulfilled. */
+  RESERVATION_EMPTY: "RESERVATION_EMPTY",
+  /** The REST API is switched off in the settings. */
+  API_DISABLED: "API_DISABLED",
 } as const;
 
 export type InventoryError = keyof typeof INVENTORY_ERRORS;

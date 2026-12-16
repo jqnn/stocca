@@ -39,7 +39,12 @@
     "warehouses": "Warehouses",
     "categories": "Categories",
     "inventory": "Inventory",
-    "organisation": "Organisation"
+    "organisation": "Organisation",
+    "stocktakes": "Stocktaking",
+    "reservations": "Reservations",
+    "kits": "Kits",
+    "apiKeys": "API keys",
+    "webhooks": "Webhooks"
   },
   "mutation": {
     "loading": {

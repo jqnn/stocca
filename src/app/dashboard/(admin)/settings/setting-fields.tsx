@@ -70,12 +70,14 @@ export function SwitchSetting({
   label,
   description,
   dimmed,
+  disabled,
 }: {
   control: SettingsControl;
   name: KeysOfType<boolean>;
   label: string;
   description?: React.ReactNode;
   dimmed?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <FormField
@@ -87,6 +89,7 @@ export function SwitchSetting({
             <Switch
               ref={field.ref}
               name={field.name}
+              disabled={disabled}
               checked={field.value}
               onCheckedChange={field.onChange}
               onBlur={field.onBlur}

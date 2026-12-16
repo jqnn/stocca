@@ -10,6 +10,7 @@ import {
 } from "~/server/settings";
 import { runDirectorySync } from "~/server/directory-sync";
 import { runLowStockDigest } from "~/server/digest";
+import { runWebhookDigest } from "~/server/webhooks";
 import { isSetupComplete } from "~/server/setup";
 
 type Db = typeof appDb;
@@ -85,6 +86,7 @@ export async function runMaintenance(db: Db, now = Date.now()) {
 
     await pruneExpiredSessions(db, now);
     await runLowStockDigest(db, new Date(now));
+    await runWebhookDigest(db, new Date(now));
   } catch (error) {
     console.error("[maintenance] Scheduled maintenance failed:", error);
   }

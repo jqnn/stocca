@@ -17,6 +17,13 @@ Die fachliche Spezifikation steht in [`docs/SPEC.md`](docs/SPEC.md).
 - **Nachbestellung:** Mindestbestand pro Lager, Nachbestellliste, Markierung „bestellt“ und eine tägliche E-Mail an die Verwalter.
 - **Etiketten:** Code128-Etiketten als PDF, als A4-Bogen (Standard: Avery 3474, 3 × 8) mit Startposition oder als Einzeletikett.
 - **Export:** Bestand und Buchungen als CSV (Semikolon, UTF-8, für Excel).
+- **Empfänger und Ticket:** Entnahmen mit Empfänger (Benutzer oder Freitext) und Ticketnummer, im Journal durchsuchbar.
+- **Inventur per Scan:** Lager zählen mit dem Scanner, Differenzen werden beim Abschluss gebucht.
+- **Sets:** mehrere Artikel unter einem Barcode (`SET-…`), z. B. ein Arbeitsplatz-Set, mit einem Scan gebucht.
+- **Reservierungen:** Material für geplante Rollouts zurücklegen und später in einem Schritt ausgeben.
+- **Zielbestand:** die Nachbestellliste schlägt eine Bestellmenge vor.
+- **Webhooks:** Benachrichtigungen an Microsoft Teams, Slack oder eigene Dienste.
+- **REST-API:** persönliche API-Schlüssel, siehe [docs/API.md](docs/API.md).
 
 ### 🔧 Einrichtung nach dem ersten Start
 
@@ -96,7 +103,7 @@ Die tägliche E-Mail verschickt der laufende Server selbst; ein Cronjob ist nich
 
 Mit `DEMO=true` läuft stocca als öffentliche Demo:
 
-- **Beispieldaten:** eine IT-Abteilung mit drei Lagern (plus einem archivierten), Kategorien, IT-Verbrauchsmaterial und einigen Wochen Buchungen (Entnahmen, Wareneingänge, Umbuchungen, eine Inventurkorrektur und ein Storno). Einige Bestände liegen unter dem Mindestbestand, zum Teil schon nachbestellt. Dazu die Konten `admin`, `demo` (Operator, Lagerverwalter im Hauptlager) und drei Beispiel-Kolleg/innen ohne Anmeldung. Die Sprache wird über `DEMO_LOCALE` gesetzt.
+- **Beispieldaten:** eine IT-Abteilung mit drei Lagern (plus einem archivierten), Kategorien, IT-Verbrauchsmaterial und einigen Wochen Buchungen (Entnahmen, Wareneingänge, Umbuchungen, eine Inventurkorrektur und ein Storno), zwei Sets und eine offene Reservierung. Einige Bestände liegen unter dem Mindestbestand, zum Teil schon nachbestellt. Dazu die Konten `admin`, `demo` (Operator, Lagerverwalter im Hauptlager) und drei Beispiel-Kolleg/innen ohne Anmeldung. Die Sprache wird über `DEMO_LOCALE` gesetzt.
 - **Einrichtung:** beim Start werden die Migrationen angewendet und die Demodaten geladen; man landet direkt auf der Anmeldeseite, ohne `/setup`.
 - **Automatischer Reset:** alle Daten werden bei jedem Start und alle `DEMO_RESET_INTERVAL` Minuten ersetzt (nur, wenn keine Migration aussteht) (an der Uhrzeit ausgerichtet, z. B. zu jeder vollen Stunde). Konten, Lager und Artikel behalten ihre IDs, Besucher bleiben also angemeldet. Verzeichnis-Sync, Audit-Aufräumen und die tägliche E-Mail laufen in der Demo nicht.
 - **Anmeldung per Klick:** die Login-Seite zeigt die Konten `demo` und `admin` mit Passwort. In der Seitenleiste läuft ein Countdown bis zum nächsten Reset.
@@ -105,6 +112,7 @@ Mit `DEMO=true` läuft stocca als öffentliche Demo:
   - E-Mail: SMTP-Einstellungen und Testmail (sonst könnte der Server Mails an beliebige Adressen schicken).
   - AD-/LDAP-Anbindungen anlegen (sonst könnten Besucher den Server beliebige Hosts ansprechen lassen).
   - Anfragebegrenzung ändern (schützt die Demo vor ihren eigenen Besuchern).
+  - API-Schlüssel anlegen, die REST-API einschalten und Webhooks einrichten (sonst könnte der Server beliebige URLs aufrufen).
   - Die Konten `admin` und `demo` deaktivieren oder ihre Rolle bzw. E-Mail-Adresse ändern.
 
 #### 🧪 Tests
@@ -141,6 +149,13 @@ The functional specification (in German) is in [`docs/SPEC.md`](docs/SPEC.md).
 - **Reordering:** minimum stock per warehouse, a reorder list, an "ordered" mark and a daily email to the managers.
 - **Labels:** Code128 labels as PDF, on an A4 sheet (default: Avery 3474, 3 × 8) with a start position or as single labels.
 - **Export:** stock and bookings as CSV (semicolon, UTF-8, for Excel).
+- **Recipient and ticket:** withdrawals record a recipient (user or free text) and a ticket number, searchable in the journal.
+- **Stocktaking by scan:** count a warehouse with the scanner; differences are booked on completion.
+- **Kits:** several items under one barcode (`SET-…`), e.g. a workstation kit, booked with one scan.
+- **Reservations:** set stock aside for planned rollouts and issue it in one step later.
+- **Target stock:** the reorder list suggests an order quantity.
+- **Webhooks:** notifications to Microsoft Teams, Slack or your own services.
+- **REST API:** personal API keys, see [docs/API.md](docs/API.md).
 
 ### 🔧 Setup after the first start
 
@@ -191,7 +206,7 @@ With `DEMO=true`, stocca runs as a public demo. ⚠️ It **replaces all data wi
 | `DEMO_RESET_INTERVAL` | Minutes between two automatic resets, aligned to the clock. `0` resets on start only. | `60`       |
 | `DEMO_LOCALE`         | Language of the sample data: `en-US` or `de-DE`.                                     | `en-US`    |
 
-- **Sample data:** an IT department with three warehouses (plus an archived one), categories, IT consumables and a few weeks of bookings (withdrawals, receipts, transfers, a stocktaking correction and a reversal). Some stock is below its minimum, part of it already reordered. The accounts are `admin`, `demo` (operator, manager of the main store) and three sample colleagues who cannot sign in.
+- **Sample data:** an IT department with three warehouses (plus an archived one), categories, IT consumables and a few weeks of bookings (withdrawals, receipts, transfers, a stocktaking correction and a reversal), two kits and an open reservation. Some stock is below its minimum, part of it already reordered. The accounts are `admin`, `demo` (operator, manager of the main store) and three sample colleagues who cannot sign in.
 - **Setup:** the migrations are applied and the demo data is loaded on start; you land on the sign-in page right away, without `/setup`.
 - **Automatic reset:** all data is replaced on every start and every `DEMO_RESET_INTERVAL` minutes (unless a migration is pending). Accounts, warehouses and articles keep their ids, so visitors stay signed in. Directory sync, audit log cleanup and the daily email do not run.
 - **One-click sign-in:** the login page shows the `demo` and `admin` accounts with their passwords. The sidebar counts down to the next reset.
@@ -199,6 +214,7 @@ With `DEMO=true`, stocca runs as a public demo. ⚠️ It **replaces all data wi
   - adding article photos and order links (every visitor would see them); the order links of the sample data stay,
   - email: the SMTP settings and the test mail (the server could otherwise send mail to any address),
   - adding AD/LDAP connections (visitors could otherwise make the server connect to any host),
+  - creating API keys, switching on the REST API and setting up webhooks (the server could otherwise call any URL),
   - changing the rate limits (they protect the demo from its own visitors),
   - deactivating the `admin` and `demo` accounts or changing their role or email address.
 

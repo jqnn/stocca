@@ -1,0 +1,211 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useFormatter, useTranslations } from "next-intl";
+import { z } from "zod";
+import { IconClipboardList, IconPlus } from "@tabler/icons-react";
+import { WarehouseRole, type StocktakeStatus } from "@prisma/client";
+import { api } from "~/trpc/react";
+import { PageHeader } from "~/components/ui/site-header";
+import { Button } from "~/components/ui/button";
+import { EmptyState } from "~/components/ui/empty-state";
+import { ListSkeleton } from "~/components/list-toolbar";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "~/components/table/table";
+import { FormDialog, FormSubmitError } from "~/components/forms/form-dialog";
+import { TextField } from "~/components/forms/text-field";
+import { StatusPill } from "~/components/inventory/format";
+import { WarehouseSelect } from "~/components/inventory/warehouse-select";
+import { useActiveWarehouse } from "~/components/inventory/use-active-warehouse";
+import { inventoryErrorMessage } from "~/components/inventory/errors";
+import { COMMENT_MAX } from "~/lib/validators/limits";
+
+export function StocktakeStatusPill({ status }: { status: StocktakeStatus }) {
+  const t = useTranslations("inventory.stocktake.status");
+  return (
+    <StatusPill
+      tone={
+        status === "OPEN"
+          ? "warning"
+          : status === "COMPLETED"
+            ? "info"
+            : "muted"
+      }
+    >
+      {t(status)}
+    </StatusPill>
+  );
+}
+
+export function StocktakesView() {
+  const t = useTranslations();
+  const format = useFormatter();
+  const router = useRouter();
+  const { warehouses, active } = useActiveWarehouse();
+  const [chosen, setChosen] = React.useState<number | null>(null);
+  const [startOpen, setStartOpen] = React.useState(false);
+  const warehouseId = chosen ?? active?.id ?? null;
+  const start = api.stocktake.start.useMutation();
+
+  const { data, status } = api.stocktake.list.useQuery(
+    { warehouseId: warehouseId ?? 0 },
+    { enabled: warehouseId !== null },
+  );
+  const manager = data?.role === WarehouseRole.MANAGER;
+  const open = data?.rows.find((row) => row.status === "OPEN");
+
+  return (
+    <>
+      <PageHeader
+        title={t("common.sidebar.stocktakes")}
+        description={t("inventory.stocktake.description")}
+        actions={
+          <>
+            <WarehouseSelect
+              warehouses={warehouses}
+              value={warehouseId}
+              onChange={(id) => id && setChosen(id)}
+            />
+            {manager && !open && (
+              <Button onClick={() => setStartOpen(true)}>
+                <IconPlus aria-hidden="true" />
+                {t("inventory.stocktake.start")}
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {open && (
+        <div className="mb-4 flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+          <IconClipboardList
+            className="size-6 shrink-0 text-amber-600"
+            aria-hidden="true"
+          />
+          <p className="flex-1 text-sm">
+            {t("inventory.stocktake.running", {
+              count: open._count.items,
+            })}
+          </p>
+          <Button asChild>
+            <Link href={`/dashboard/stocktakes/${open.id}`}>
+              {t("inventory.stocktake.continue")}
+            </Link>
+          </Button>
+        </div>
+      )}
+
+      {warehouseId === null || status === "pending" ? (
+        <ListSkeleton />
+      ) : !data || data.rows.length === 0 ? (
+        <EmptyState
+          icon={<IconClipboardList />}
+          title={t("inventory.stocktake.empty")}
+          description={t("inventory.stocktake.emptyHint")}
+        />
+      ) : (
+        <div className="overflow-hidden rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>{t("inventory.stocktake.started")}</TableHead>
+                <TableHead>{t("common.state")}</TableHead>
+                <TableHead>{t("inventory.stocktake.note")}</TableHead>
+                <TableHead className="text-right">
+                  {t("inventory.stocktake.countedArticles")}
+                </TableHead>
+                <TableHead className="text-right">
+                  {t("inventory.stocktake.adjustments")}
+                </TableHead>
+                <TableHead>{t("inventory.stocktake.closed")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>
+                    <Link
+                      href={`/dashboard/stocktakes/${row.id}`}
+                      className="font-medium hover:underline"
+                    >
+                      {format.dateTime(row.createdAt, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                    </Link>
+                    <div className="text-muted-foreground text-xs">
+                      {row.createdBy?.displayName ?? row.createdBy?.userName}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <StocktakeStatusPill status={row.status} />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground max-w-64 truncate">
+                    {row.comment}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row._count.items}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.status === "COMPLETED" ? row._count.bookings : "–"}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-xs">
+                    {row.closedAt &&
+                      `${format.dateTime(row.closedAt, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })} · ${row.closedBy?.displayName ?? row.closedBy?.userName ?? ""}`}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {startOpen && warehouseId && (
+        <FormDialog
+          open
+          setOpen={setStartOpen}
+          title={t("inventory.stocktake.startTitle")}
+          description={t("inventory.stocktake.startDescription", {
+            warehouse:
+              warehouses.find((warehouse) => warehouse.id === warehouseId)
+                ?.name ?? "",
+          })}
+          submitLabel={t("inventory.stocktake.start")}
+          schema={z.object({ comment: z.string().trim().max(COMMENT_MAX) })}
+          defaultValues={{ comment: "" }}
+          onSubmit={async (values) => {
+            const created = await start
+              .mutateAsync({ warehouseId, comment: values.comment || null })
+              .catch((error: unknown) => {
+                const message = inventoryErrorMessage(t, error);
+                if (message) throw new FormSubmitError(message);
+                throw error;
+              });
+            router.push(`/dashboard/stocktakes/${created.id}`);
+          }}
+        >
+          {({ control }) => (
+            <TextField
+              control={control}
+              name="comment"
+              label={t("inventory.stocktake.note")}
+              placeholder={t("inventory.stocktake.notePlaceholder")}
+              maxLength={COMMENT_MAX}
+            />
+          )}
+        </FormDialog>
+      )}
+    </>
+  );
+}

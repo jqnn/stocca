@@ -64,6 +64,8 @@ export const settingsSchema = z.object({
   auditRetentionDays: z.number().int().min(0).max(AUDIT_RETENTION_MAX_DAYS),
   /** Requests per minute per signed-in user (else per IP) on the website. */
   webRateLimitPerMinute: rateLimitSchema(WEB_RATE_LIMIT_MIN_PER_MINUTE),
+  /** Whether API keys may be used on the REST API (`/api/v1`). */
+  apiEnabled: z.boolean(),
   /** Requests per minute per API key on the REST API. */
   apiRateLimitPerMinute: rateLimitSchema(1),
   /**
@@ -117,6 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
   directorySyncImportUsers: false,
   auditRetentionDays: 0,
   webRateLimitPerMinute: 300,
+  apiEnabled: false,
   apiRateLimitPerMinute: 120,
   barcodePrefix: "IT-",
   reversalWindowMinutes: 10,
@@ -140,6 +143,8 @@ export const DEMO_LOCKED_SETTING_KEYS: readonly SettingKey[] = [
   // the rate limits protect the public demo from its own visitors
   "webRateLimitPerMinute",
   "apiRateLimitPerMinute",
+  // API keys cannot be created in demo mode either
+  "apiEnabled",
 ];
 
 const ROLE_RANK: Record<Role, number> = {

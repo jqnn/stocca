@@ -54,6 +54,7 @@ export const stockRouter = createTRPCRouter({
           articleId: true,
           warehouseId: true,
           minQuantity: true,
+          targetQuantity: true,
           location: true,
         },
       });

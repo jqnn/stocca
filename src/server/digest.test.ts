@@ -27,7 +27,10 @@ describe("low-stock digest", () => {
           {
             quantity: 1,
             minQuantity: 5,
+            targetQuantity: 10,
             missing: 4,
+            suggestion: 9,
+            reserved: 0,
             location: null,
             orderedQuantity: null,
             orderedAt: null,
@@ -48,6 +51,7 @@ describe("low-stock digest", () => {
     ]);
     expect(mail.subject).toContain("1");
     expect(mail.text).toContain("IT-00001 Toner & drum");
+    expect(mail.text).toContain("Vorschlag: 9 bestellen");
     expect(mail.text).toContain("Main <store>:");
     expect(mail.html).toContain("Main &lt;store&gt;");
     expect(mail.html).toContain("Toner &amp; drum");

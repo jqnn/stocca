@@ -17,6 +17,14 @@ import {
 } from "~/lib/validators/limits";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import { inventoryErrorMessage } from "~/components/inventory/errors";
+import {
+  EMPTY_RECIPIENT,
+  RecipientField,
+  recipientPayload,
+  type RecipientValue,
+} from "~/components/inventory/recipient-input";
+import { reorderSuggestion } from "~/lib/reorder";
+import { TICKET_MAX } from "~/lib/validators/limits";
 
 type Article = RouterOutputs["article"]["get"];
 type StockRow = Article["stocks"][number];
@@ -33,6 +41,8 @@ export type StockAction =
 const quantity = z.number().int().min(1).max(QUANTITY_MAX);
 const count = z.number().int().min(0).max(QUANTITY_MAX);
 const comment = z.string().trim().max(COMMENT_MAX);
+const recipient = z.custom<RecipientValue>();
+const ticket = z.string().trim().max(TICKET_MAX);
 
 function useRethrow() {
   const t = useTranslations();
@@ -108,8 +118,13 @@ function BookDialog({
         unit,
       })}
       submitLabel={t("inventory.article.book")}
-      schema={z.object({ quantity, comment })}
-      defaultValues={{ quantity: 1, comment: "" }}
+      schema={z.object({ quantity, comment, recipient, ticket })}
+      defaultValues={{
+        quantity: 1,
+        comment: "",
+        recipient: EMPTY_RECIPIENT,
+        ticket: "",
+      }}
       onSubmit={async (values) => {
         const result = await book
           .mutateAsync({
@@ -118,6 +133,10 @@ function BookDialog({
             warehouseId: row.warehouseId,
             quantity: values.quantity,
             comment: values.comment || null,
+            ...(type === "WITHDRAWAL" && {
+              ...recipientPayload(values.recipient),
+              ticket: values.ticket || null,
+            }),
           })
           .catch(rethrow);
         const message = t("inventory.scan.stockNow", {
@@ -141,6 +160,23 @@ function BookDialog({
             min={1}
             max={QUANTITY_MAX}
           />
+          {type === "WITHDRAWAL" && (
+            <>
+              <RecipientField
+                control={control}
+                name="recipient"
+                label={t("inventory.recipient.label")}
+                description={t("inventory.recipient.hint")}
+              />
+              <TextField
+                control={control}
+                name="ticket"
+                label={t("inventory.journal.ticket")}
+                placeholder={t("inventory.recipient.ticketPlaceholder")}
+                maxLength={TICKET_MAX}
+              />
+            </>
+          )}
           <TextField
             control={control}
             name="comment"
@@ -308,12 +344,24 @@ function SettingsDialog({ article, row, setOpen, onDone }: DialogProps) {
         warehouse: row.warehouseName,
       })}
       submitLabel={t("common.save")}
-      schema={z.object({
-        minQuantity: count,
-        location: z.string().trim().max(VARCHAR_MAX),
-      })}
+      schema={z
+        .object({
+          minQuantity: count,
+          targetQuantity: count,
+          location: z.string().trim().max(VARCHAR_MAX),
+        })
+        .refine(
+          (value) =>
+            value.targetQuantity === 0 ||
+            value.targetQuantity >= value.minQuantity,
+          {
+            message: t("inventory.stock.targetBelowMinimum"),
+            path: ["targetQuantity"],
+          },
+        )}
       defaultValues={{
         minQuantity: row.minQuantity,
+        targetQuantity: row.targetQuantity,
         location: row.location ?? "",
       }}
       onSubmit={async (values) => {
@@ -339,6 +387,14 @@ function SettingsDialog({ article, row, setOpen, onDone }: DialogProps) {
             min={0}
             max={QUANTITY_MAX}
           />
+          <NumberField
+            control={control}
+            name="targetQuantity"
+            label={t("inventory.stock.targetQuantity")}
+            description={t("inventory.stock.targetQuantityHint")}
+            min={0}
+            max={QUANTITY_MAX}
+          />
           <TextField
             control={control}
             name="location"
@@ -356,7 +412,7 @@ function OrderedDialog({ article, row, setOpen, onDone }: DialogProps) {
   const t = useTranslations();
   const rethrow = useRethrow();
   const mark = api.stock.markOrdered.useMutation();
-  const suggestion = Math.max(row.minQuantity - row.quantity, 1);
+  const suggestion = reorderSuggestion(row);
 
   return (
     <FormDialog

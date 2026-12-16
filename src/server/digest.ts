@@ -82,6 +82,7 @@ export function renderDigest(name: string, sections: Section[]) {
           quantity: row.quantity,
           minimum: row.minQuantity,
           unit: units(row.article.unit),
+          suggestion: row.suggestion,
         })}${row.article.supplier ? ` (${row.article.supplier})` : ""}`,
       );
     }
@@ -104,6 +105,7 @@ export function renderDigest(name: string, sections: Section[]) {
                   quantity: row.quantity,
                   minimum: row.minQuantity,
                   unit: units(row.article.unit),
+                  suggestion: row.suggestion,
                 }),
               )}</td><td>${escapeHtml(row.article.supplier ?? "")}</td></tr>`,
           )

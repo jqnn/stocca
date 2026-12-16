@@ -211,6 +211,12 @@ export function ArticleDetail({ id }: { id: number }) {
                     <TableHead className="text-right">
                       {t("inventory.stock.minQuantity")}
                     </TableHead>
+                    <TableHead className="text-right">
+                      {t("inventory.stock.targetQuantity")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("inventory.reservations.reserved")}
+                    </TableHead>
                     <TableHead>{t("inventory.stock.location")}</TableHead>
                     <TableHead />
                   </TableRow>
@@ -230,6 +236,18 @@ export function ArticleDetail({ id }: { id: number }) {
                       </TableCell>
                       <TableCell className="text-muted-foreground text-right tabular-nums">
                         {row.minQuantity || "–"}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground text-right tabular-nums">
+                        {row.targetQuantity || "–"}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.reserved > 0 ? (
+                          <span className="text-amber-700 dark:text-amber-400">
+                            {row.reserved}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">–</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {row.location}

@@ -80,7 +80,11 @@ export async function resetDemoDatabase(
       // reversals first: they point at the booking they undo
       await tx.booking.deleteMany({ where: { reversalOfId: { not: null } } });
       await tx.booking.deleteMany();
-      // members and stock cascade with their warehouse and article
+      await tx.webhook.deleteMany();
+      await tx.apiKey.deleteMany();
+      await tx.kit.deleteMany();
+      // members, stock, stocktakes and reservations cascade with their
+      // warehouse and article
       await tx.warehouse.deleteMany();
       await tx.article.deleteMany();
       await tx.category.deleteMany();
@@ -129,6 +133,10 @@ export async function resetDemoDatabase(
       await tx.booking.createMany({
         data: plan.bookings.filter((booking) => booking.reversalOfId),
       });
+      await tx.kit.createMany({ data: plan.kits });
+      await tx.kitItem.createMany({ data: plan.kitItems });
+      await tx.reservation.createMany({ data: plan.reservations });
+      await tx.reservationItem.createMany({ data: plan.reservationItems });
     },
     { maxWait: 10_000, timeout: 60_000 },
   );

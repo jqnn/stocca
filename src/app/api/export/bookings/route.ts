@@ -16,7 +16,7 @@ function localDateTime(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-/** GET /api/export/bookings?warehouseId=&articleId=&userId=&type=&from=&to= → CSV */
+/** GET /api/export/bookings?warehouseId=&articleId=&userId=&type=&search=&from=&to= → CSV */
 export async function GET(request: Request) {
   if (!(await getRouteUser())) return unauthorized();
   const params = new URL(request.url).searchParams;
@@ -25,6 +25,7 @@ export async function GET(request: Request) {
     articleId: number(params.get("articleId")),
     userId: number(params.get("userId")),
     type: params.get("type"),
+    search: params.get("search"),
     from: params.get("from"),
     to: params.get("to"),
   });
@@ -47,6 +48,8 @@ export async function GET(request: Request) {
     t("inventory.articles.unit"),
     t("inventory.journal.stockAfter"),
     t("common.user"),
+    t("inventory.journal.recipient"),
+    t("inventory.journal.ticketColumn"),
     t("inventory.journal.comment"),
     t("inventory.journal.reversed"),
   ];
@@ -60,6 +63,10 @@ export async function GET(request: Request) {
     t(`common.unitNames.${booking.article.unit}`),
     booking.stockAfter,
     booking.user?.userName,
+    booking.recipientUser
+      ? (booking.recipientUser.displayName ?? booking.recipientUser.userName)
+      : booking.recipientName,
+    booking.ticket,
     booking.comment,
     booking.reversedBy ? "x" : "",
   ]);

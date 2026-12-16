@@ -9,3 +9,4 @@ export * from "./auth-method";
 export * from "./user";
 export * from "./admin";
 export * from "./inventory";
+export * from "./integrations";

@@ -3,9 +3,49 @@
     "subject": "{count, plural, one {# Artikel} other {# Artikel}} unter Mindestbestand",
     "greeting": "Hallo {name},",
     "intro": "diese Artikel sind unter ihrem Mindestbestand und noch nicht bestellt:",
-    "line": "{quantity} von mindestens {minimum} {unit}",
+    "line": "{quantity} von mindestens {minimum} {unit}, Vorschlag: {suggestion} bestellen",
     "link": "Nachbestellliste: {url}",
     "open": "Nachbestellliste öffnen",
     "footer": "Du bekommst diese E-Mail als Lagerverwalter in stocca. Du kannst sie in deinem Benutzermenü abschalten."
+  },
+  "webhook": {
+    "open": "In stocca öffnen",
+    "test": {
+      "title": "Testnachricht von stocca",
+      "text": "Der Webhook „{name}“ ist richtig eingerichtet."
+    },
+    "booking": {
+      "title": "{type}: {quantity} {unit} {article}"
+    },
+    "belowMinimum": {
+      "title": "Mindestbestand unterschritten: {article}",
+      "text": "Nur noch {quantity} von mindestens {minimum} {unit} im Lager {warehouse}."
+    },
+    "digest": {
+      "title": "{count, plural, one {# Artikel} other {# Artikel}} unter Mindestbestand im Lager {warehouse}",
+      "line": "{code} {name}: {quantity} von mindestens {minimum} {unit}, Vorschlag: {suggestion} bestellen"
+    },
+    "stocktake": {
+      "title": "Inventur abgeschlossen: {warehouse}",
+      "text": "{counted} Artikel gezählt, {adjustments} Korrekturbuchungen."
+    },
+    "reservation": {
+      "created": "Reservierung angelegt: {title}",
+      "fulfilled": "Reservierung ausgegeben: {title}",
+      "cancelled": "Reservierung storniert: {title}"
+    },
+    "facts": {
+      "warehouse": "Lager",
+      "article": "Artikel",
+      "stockAfter": "Bestand danach",
+      "user": "Gebucht von",
+      "recipient": "Empfänger",
+      "ticket": "Ticket",
+      "comment": "Kommentar",
+      "counted": "Gezählt",
+      "adjustments": "Korrekturen",
+      "dueDate": "Fällig am",
+      "items": "Positionen"
+    }
   }
 }

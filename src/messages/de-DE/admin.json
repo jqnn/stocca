@@ -74,7 +74,19 @@
       "CATEGORY_DELETED": "<b>{actor}</b> hat die Kategorie <b>{target}</b> gelöscht",
       "MAIL_SETTINGS_UPDATED": "<b>{actor}</b> hat die E-Mail-Einstellungen geändert",
       "SETUP_COMPLETED": "<b>{actor}</b> hat stocca eingerichtet",
-      "DATABASE_MIGRATED": "<b>{actor}</b> hat Datenbank-Migrationen angewendet"
+      "DATABASE_MIGRATED": "<b>{actor}</b> hat Datenbank-Migrationen angewendet",
+      "STOCKTAKE_STARTED": "<b>{actor}</b> hat eine Inventur im Lager <b>{target}</b> begonnen",
+      "STOCKTAKE_COMPLETED": "<b>{actor}</b> hat die Inventur im Lager <b>{target}</b> abgeschlossen",
+      "STOCKTAKE_CANCELLED": "<b>{actor}</b> hat die Inventur im Lager <b>{target}</b> abgebrochen",
+      "KIT_CREATED": "<b>{actor}</b> hat das Set <b>{target}</b> angelegt",
+      "KIT_UPDATED": "<b>{actor}</b> hat das Set <b>{target}</b> bearbeitet",
+      "KIT_DEACTIVATED": "<b>{actor}</b> hat das Set <b>{target}</b> deaktiviert",
+      "KIT_ACTIVATED": "<b>{actor}</b> hat das Set <b>{target}</b> wieder aktiviert",
+      "API_KEY_CREATED": "<b>{actor}</b> hat den API-Schlüssel <b>{target}</b> erstellt",
+      "API_KEY_REVOKED": "<b>{actor}</b> hat den API-Schlüssel <b>{target}</b> widerrufen",
+      "WEBHOOK_CREATED": "<b>{actor}</b> hat den Webhook <b>{target}</b> angelegt",
+      "WEBHOOK_UPDATED": "<b>{actor}</b> hat den Webhook <b>{target}</b> bearbeitet",
+      "WEBHOOK_DELETED": "<b>{actor}</b> hat den Webhook <b>{target}</b> gelöscht"
     }
   },
   "settings": {
@@ -224,6 +236,15 @@
       "description": "Einmal am Tag bekommen Lagerverwalter mit E-Mail-Adresse eine Liste der Artikel unter Mindestbestand, die noch nicht bestellt sind. An Tagen ohne solche Artikel wird keine Mail verschickt.",
       "digestTime": "Uhrzeit der täglichen Mail",
       "digestTimeHint": "Serverzeit (TZ in docker-compose.yml setzen)."
+    },
+    "api": {
+      "title": "REST-API",
+      "description": "Skripte und andere Programme greifen mit persönlichen API-Schlüsseln über /api/v1 auf stocca zu, mit den Rechten des jeweiligen Benutzers.",
+      "enabled": "REST-API einschalten",
+      "enabledHint": "Ausgeschaltet beantwortet die API jede Anfrage mit 503. Schlüssel lassen sich trotzdem anlegen.",
+      "rateLimit": "Anfragebegrenzung",
+      "rateLimitHint": "Anfragen pro Minute für jeden API-Schlüssel. 0 schaltet die Begrenzung ab.",
+      "keys": "API-Schlüssel verwalten"
     }
   },
   "mail": {
@@ -245,5 +266,103 @@
     "testSent": "Testmail an {to} verschickt.",
     "lastDigest": "Letzte tägliche Mail: {date} · {sent} verschickt, {failed} fehlgeschlagen.",
     "noDigestYet": "Bisher wurde keine tägliche Mail verschickt."
+  },
+  "apiKeys": {
+    "description": "Mit einem API-Schlüssel greifen Skripte und andere Programme über die REST-API auf stocca zu, mit deinen Rechten.",
+    "new": "Neuer Schlüssel",
+    "newTitle": "Neuer API-Schlüssel",
+    "newDescription": "Der Schlüssel handelt mit deinen Rechten. Gib ihm einen Namen, an dem du später erkennst, wofür er ist.",
+    "name": "Name",
+    "namePlaceholder": "z. B. Ticketsystem",
+    "key": "Schlüssel",
+    "owner": "Benutzer",
+    "access": "Zugriff",
+    "accessHint": "Nur lesen erlaubt nur GET-Anfragen, also keine Buchungen.",
+    "readWrite": "Lesen & Buchen",
+    "readOnly": "Nur lesen",
+    "created": "Erstellt",
+    "lastUsed": "Zuletzt benutzt",
+    "expires": "Läuft ab",
+    "never": "Nie",
+    "noExpiry": "Nie",
+    "days": "In {days} Tagen",
+    "revoke": "Widerrufen",
+    "revokeTitle": "Schlüssel „{name}“ widerrufen?",
+    "revokeDescription": "Programme, die diesen Schlüssel benutzen, erhalten sofort keinen Zugriff mehr. Das lässt sich nicht rückgängig machen.",
+    "revoked": "Schlüssel widerrufen",
+    "states": {
+      "active": "Aktiv",
+      "revoked": "Widerrufen",
+      "expired": "Abgelaufen"
+    },
+    "showAll": "Schlüssel aller Benutzer",
+    "empty": "Noch keine API-Schlüssel",
+    "emptyHint": "Lege einen Schlüssel an, um stocca z. B. an ein Ticketsystem anzubinden.",
+    "disabled": "Die REST-API ist ausgeschaltet; Anfragen werden abgelehnt.",
+    "openSettings": "In den Einstellungen einschalten",
+    "demo": "In der Demo können keine API-Schlüssel angelegt werden.",
+    "usage": "Schicke den Schlüssel im Authorization-Header mit. Höchstens {limit, plural, =0 {unbegrenzt viele Anfragen} other {# Anfragen pro Minute}}. Alle Endpunkte stehen in docs/API.md.",
+    "createdTitle": "Schlüssel erstellt",
+    "createdDescription": "Kopiere den Schlüssel jetzt: Er wird nur dieses eine Mal angezeigt.",
+    "copy": "Kopieren",
+    "copied": "Schlüssel kopiert",
+    "done": "Fertig"
+  },
+  "webhooks": {
+    "description": "stocca schickt ausgewählte Ereignisse an Microsoft Teams, Slack oder einen eigenen Dienst.",
+    "new": "Neuer Webhook",
+    "newTitle": "Neuer Webhook",
+    "editTitle": "Webhook bearbeiten",
+    "formDescription": "Ereignisse werden sofort im Hintergrund gesendet; schlägt das fehl, steht der Fehler in der Liste.",
+    "name": "Name",
+    "namePlaceholder": "z. B. Teams-Kanal IT-Lager",
+    "url": "URL",
+    "format": "Format",
+    "formats": {
+      "JSON": "JSON (eigener Dienst)",
+      "TEAMS": "Microsoft Teams",
+      "SLACK": "Slack"
+    },
+    "formatHints": {
+      "JSON": "stocca sendet das Ereignis als JSON per POST. Mit einem Secret wird es signiert (Header X-Stocca-Signature).",
+      "TEAMS": "In Teams im Kanal einen Workflow „Beim Empfang einer Webhookanforderung in einem Kanal posten“ anlegen und dessen URL eintragen.",
+      "SLACK": "URL eines „Incoming Webhook“ der Slack-App eintragen."
+    },
+    "secret": "Secret",
+    "secretHint": "Optional. Signiert jede Nachricht mit HMAC-SHA256, damit der Empfänger die Herkunft prüfen kann.",
+    "warehouse": "Lager",
+    "allWarehouses": "Alle Lager",
+    "events": "Ereignisse",
+    "eventNames": {
+      "booking_created": "Buchung",
+      "stock_below_minimum": "Mindestbestand unterschritten",
+      "stock_daily_digest": "Täglicher Mindestbestands-Bericht",
+      "stocktake_completed": "Inventur abgeschlossen",
+      "reservation_created": "Reservierung angelegt",
+      "reservation_fulfilled": "Reservierung ausgegeben",
+      "reservation_cancelled": "Reservierung storniert"
+    },
+    "eventHints": {
+      "booking_created": "Jede Entnahme, jeder Zugang, jede Umbuchung und Korrektur.",
+      "stock_below_minimum": "Sobald eine Buchung den Bestand unter das Minimum bringt.",
+      "stock_daily_digest": "Einmal am Tag zur Uhrzeit der Bestands-E-Mail, je Lager mit Bestellvorschlägen.",
+      "stocktake_completed": "Mit Anzahl der gezählten Artikel und Korrekturen.",
+      "reservation_created": "Eine neue Reservierung für einen Rollout.",
+      "reservation_fulfilled": "Eine Reservierung wurde komplett entnommen.",
+      "reservation_cancelled": "Eine Reservierung wurde storniert."
+    },
+    "active": "Aktiv",
+    "inactive": "Inaktiv",
+    "lastDelivery": "Letzte Zustellung",
+    "never": "Noch nie",
+    "failed": "Fehler",
+    "test": "Testen",
+    "testSent": "Testnachricht zugestellt (HTTP {status})",
+    "testFailed": "Testnachricht fehlgeschlagen",
+    "deleteTitle": "Webhook „{name}“ löschen?",
+    "deleteDescription": "Es werden keine Ereignisse mehr an diese URL gesendet.",
+    "empty": "Noch keine Webhooks",
+    "emptyHint": "Lege einen Webhook an, um z. B. Unterschreitungen des Mindestbestands in einem Teams-Kanal zu sehen.",
+    "demo": "In der Demo können keine Webhooks angelegt oder geändert werden."
   }
 }

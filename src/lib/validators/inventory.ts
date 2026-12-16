@@ -6,6 +6,7 @@ import {
   COMMENT_MAX,
   QUANTITY_MAX,
   SEARCH_QUERY_MAX,
+  TICKET_MAX,
   URL_MAX,
   VARCHAR_MAX,
 } from "./limits";
@@ -149,11 +150,22 @@ export const articleIdsInput = z.object({
 
 const stockKey = { articleId: id, warehouseId: id };
 
-export const updateStockSettingsInput = z.object({
-  ...stockKey,
-  minQuantity: count,
-  location: optionalText,
-});
+export const updateStockSettingsInput = z
+  .object({
+    ...stockKey,
+    minQuantity: count,
+    /** 0 means no target; otherwise at least the minimum. */
+    targetQuantity: count.default(0),
+    location: optionalText,
+  })
+  .refine(
+    (value) =>
+      value.targetQuantity === 0 || value.targetQuantity >= value.minQuantity,
+    {
+      message: "The target must not be below the minimum",
+      path: ["targetQuantity"],
+    },
+  );
 
 export const markOrderedInput = z.object({
   ...stockKey,
@@ -176,18 +188,55 @@ export const reorderListInput = z.object({ warehouseId: id });
 // Bookings
 // ---------------------------------------------------------------------------
 
+/** Ticket number of a request, e.g. "INC-4711". */
+export const ticket = z
+  .string()
+  .trim()
+  .max(TICKET_MAX)
+  .nullish()
+  .transform(emptyToNull);
+
+/**
+ * Who receives a withdrawal: a stocca user or, as a fallback, free text such
+ * as an external person or a department. A user wins over the name.
+ */
+export const recipientFields = {
+  recipientUserId: id.nullish().transform((value) => value ?? null),
+  recipientName: optionalText,
+  ticket,
+};
+
+/** Recipient and ticket only describe withdrawals. */
+function onlyForWithdrawals(value: {
+  type: BookingType;
+  recipientUserId: number | null;
+  recipientName: string | null;
+}) {
+  return (
+    value.type === BookingType.WITHDRAWAL ||
+    (value.recipientUserId === null && value.recipientName === null)
+  );
+}
+
 /** Withdrawal, receipt or initial stock from the scan view or article page. */
-export const bookInput = z.object({
-  type: z.enum([
-    BookingType.WITHDRAWAL,
-    BookingType.RECEIPT,
-    BookingType.INITIAL,
-  ]),
-  articleId: id,
-  warehouseId: id,
-  quantity,
-  comment,
-});
+export const bookInput = z
+  .object({
+    type: z.enum([
+      BookingType.WITHDRAWAL,
+      BookingType.RECEIPT,
+      BookingType.INITIAL,
+    ]),
+    articleId: id,
+    warehouseId: id,
+    quantity,
+    comment,
+    ...recipientFields,
+  })
+  .refine(onlyForWithdrawals, {
+    message: "Only withdrawals have a recipient",
+    path: ["recipientUserId"],
+  });
+export type BookInput = z.input<typeof bookInput>;
 
 export const transferInput = z
   .object({
@@ -217,6 +266,12 @@ export const journalInput = z.object({
   articleId: id.nullish(),
   userId: id.nullish(),
   type: z.nativeEnum(BookingType).nullish(),
+  /** Adjustments booked by completing this stocktake. */
+  stocktakeId: id.nullish(),
+  /** Withdrawals booked by issuing this reservation. */
+  reservationId: id.nullish(),
+  /** Text in the recipient, ticket or comment. */
+  search: z.string().trim().max(SEARCH_QUERY_MAX).nullish(),
   /** ISO dates (inclusive), e.g. "2026-12-01". */
   from: z
     .string()
@@ -260,3 +315,143 @@ export type SmtpConfigInput = z.input<typeof smtpConfigInput>;
 export const testMailInput = z.object({
   to: z.string().trim().toLowerCase().max(VARCHAR_MAX).email(),
 });
+
+/** Recipient suggestions: users and free-text names used before. */
+export const recipientSearchInput = z.object({
+  query: z.string().trim().min(1).max(SEARCH_QUERY_MAX),
+});
+
+// ---------------------------------------------------------------------------
+// Stocktaking
+// ---------------------------------------------------------------------------
+
+export const stocktakeListInput = z.object({ warehouseId: id });
+
+export const startStocktakeInput = z.object({
+  warehouseId: id,
+  comment: optionalLongText(COMMENT_MAX),
+});
+
+export const countInput = z.object({
+  stocktakeId: id,
+  articleId: id,
+  /** `add`: on top of an earlier count; `set`: replaces it. */
+  mode: z.enum(["set", "add"]),
+  quantity: count,
+});
+
+export const stocktakeItemInput = z.object({ stocktakeId: id, articleId: id });
+
+export const completeStocktakeInput = z.object({
+  id,
+  comment: z.string().trim().min(1).max(COMMENT_MAX),
+  /** Count articles with stock that were not counted as 0. */
+  zeroUncounted: z.boolean().default(false),
+});
+
+// ---------------------------------------------------------------------------
+// Kits
+// ---------------------------------------------------------------------------
+
+export const kitInput = z.object({
+  name,
+  description: optionalLongText(2_000),
+});
+
+export const updateKitInput = kitInput.extend({ id });
+
+export const kitListInput = z.object({
+  search: z.string().trim().max(SEARCH_QUERY_MAX).optional(),
+  includeInactive: z.boolean().default(false),
+});
+
+/** Sets the pieces of an article in a kit; 0 removes the article. */
+export const setKitItemInput = z.object({
+  kitId: id,
+  articleId: id,
+  quantity: count,
+});
+
+export const setKitActiveInput = z.object({ id, active: z.boolean() });
+
+export const kitByCodeInput = z.object({
+  code: z.string().trim().min(1).max(VARCHAR_MAX),
+  /** Warehouse whose stock of the articles is returned. */
+  warehouseId: id.nullish(),
+});
+
+/** Books `quantity` kits: one booking per article. */
+export const bookKitInput = z
+  .object({
+    kitId: id,
+    warehouseId: id,
+    type: z.enum([BookingType.WITHDRAWAL, BookingType.RECEIPT]),
+    quantity,
+    comment,
+    ...recipientFields,
+  })
+  .refine(onlyForWithdrawals, {
+    message: "Only withdrawals have a recipient",
+    path: ["recipientUserId"],
+  });
+
+// ---------------------------------------------------------------------------
+// Reservations
+// ---------------------------------------------------------------------------
+
+/** A day as "YYYY-MM-DD". */
+const day = z
+  .preprocess(
+    (value) => (value === "" ? null : value),
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullish(),
+  )
+  .transform((value) => value ?? null);
+
+export const reservationFields = {
+  title: z.string().trim().min(1).max(VARCHAR_MAX),
+  ...recipientFields,
+  dueDate: day,
+  comment,
+};
+
+export const createReservationInput = z.object({
+  warehouseId: id,
+  ...reservationFields,
+  /** Articles to reserve right away, e.g. from the API. */
+  items: z
+    .array(z.object({ articleId: id, quantity }))
+    .max(500)
+    .default([]),
+  /** Kits whose articles are reserved right away. */
+  kits: z
+    .array(z.object({ kitId: id, quantity }))
+    .max(50)
+    .default([]),
+});
+
+export const updateReservationInput = z.object({ id, ...reservationFields });
+
+export const reservationListInput = z.object({
+  warehouseId: id,
+  /** Open ones only (default) or all. */
+  status: z.enum(["open", "all"]).default("open"),
+});
+
+/** Sets the reserved pieces of an article; 0 removes it. */
+export const setReservationItemInput = z.object({
+  reservationId: id,
+  articleId: id,
+  quantity: count,
+});
+
+/** Adds the articles of `quantity` kits to the reservation. */
+export const addKitToReservationInput = z.object({
+  reservationId: id,
+  kitId: id,
+  quantity,
+});
+
+export const fulfillReservationInput = z.object({ id, comment });

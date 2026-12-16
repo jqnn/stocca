@@ -39,7 +39,12 @@
     "warehouses": "Lager",
     "categories": "Kategorien",
     "inventory": "Lager & Bestand",
-    "organisation": "Verwaltung"
+    "organisation": "Verwaltung",
+    "stocktakes": "Inventur",
+    "reservations": "Reservierungen",
+    "kits": "Sets",
+    "apiKeys": "API-Schlüssel",
+    "webhooks": "Webhooks"
   },
   "mutation": {
     "loading": {

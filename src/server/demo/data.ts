@@ -638,3 +638,71 @@ export const DEMO_WITHDRAWAL_COMMENTS: readonly DemoText[] = [
   ["Replaces a defective one", "Ersatz für defektes Gerät"],
   ["Home office set-up", "Ausstattung Homeoffice"],
 ];
+
+export type DemoKit = {
+  name: DemoText;
+  description: DemoText;
+  createdBy: DemoUserKey;
+  items: readonly { article: string; quantity: number }[];
+};
+
+/** Order matters: the index is the kit id (and so its SET- barcode). */
+export const DEMO_KITS: readonly DemoKit[] = [
+  {
+    name: ["Workstation kit", "Arbeitsplatz-Set"],
+    description: [
+      "Everything a new desk needs besides the computer.",
+      "Alles, was ein neuer Arbeitsplatz außer dem Rechner braucht.",
+    ],
+    createdBy: "admin",
+    items: [
+      { article: "mouse", quantity: 1 },
+      { article: "keyboard", quantity: 1 },
+      { article: "headset", quantity: 1 },
+      { article: "displayport", quantity: 1 },
+      { article: "patch", quantity: 1 },
+    ],
+  },
+  {
+    name: ["Meeting room kit", "Besprechungsraum-Set"],
+    description: [
+      "Cables for a screen and the network outlet at the table.",
+      "Kabel für Bildschirm und Netzwerkdose am Tisch.",
+    ],
+    createdBy: "admin",
+    items: [
+      { article: "hdmi", quantity: 2 },
+      { article: "usbc", quantity: 1 },
+      { article: "patch", quantity: 2 },
+    ],
+  },
+];
+
+export type DemoReservation = {
+  title: DemoText;
+  warehouse: DemoWarehouseKey;
+  recipient: DemoText;
+  ticket: string;
+  dueInDays: number;
+  createdBy: DemoUserKey;
+  items: readonly { article: string; quantity: number }[];
+};
+
+export const DEMO_RESERVATIONS: readonly DemoReservation[] = [
+  {
+    title: [
+      "Rollout sales: 2 new desks",
+      "Rollout Vertrieb: 2 neue Arbeitsplätze",
+    ],
+    warehouse: "main",
+    recipient: ["Sales team", "Vertrieb"],
+    ticket: "CHG-1042",
+    dueInDays: 5,
+    createdBy: "demo",
+    items: [
+      { article: "mouse", quantity: 2 },
+      { article: "keyboard", quantity: 2 },
+      { article: "headset", quantity: 2 },
+    ],
+  },
+];

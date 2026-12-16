@@ -3,9 +3,49 @@
     "subject": "{count, plural, one {# article} other {# articles}} below minimum stock",
     "greeting": "Hello {name},",
     "intro": "these articles are below their minimum stock and have not been ordered yet:",
-    "line": "{quantity} of minimum {minimum} {unit}",
+    "line": "{quantity} of minimum {minimum} {unit}, suggested order: {suggestion}",
     "link": "Reorder list: {url}",
     "open": "Open the reorder list",
     "footer": "You receive this email as a warehouse manager in stocca. You can switch it off in your user menu."
+  },
+  "webhook": {
+    "open": "Open in stocca",
+    "test": {
+      "title": "Test message from stocca",
+      "text": "The webhook “{name}” is set up correctly."
+    },
+    "booking": {
+      "title": "{type}: {quantity} {unit} {article}"
+    },
+    "belowMinimum": {
+      "title": "Below minimum stock: {article}",
+      "text": "Only {quantity} of minimum {minimum} {unit} left in warehouse {warehouse}."
+    },
+    "digest": {
+      "title": "{count, plural, one {# article} other {# articles}} below minimum stock in warehouse {warehouse}",
+      "line": "{code} {name}: {quantity} of minimum {minimum} {unit}, suggested order: {suggestion}"
+    },
+    "stocktake": {
+      "title": "Stocktake completed: {warehouse}",
+      "text": "{counted} articles counted, {adjustments} adjustments."
+    },
+    "reservation": {
+      "created": "Reservation created: {title}",
+      "fulfilled": "Reservation issued: {title}",
+      "cancelled": "Reservation cancelled: {title}"
+    },
+    "facts": {
+      "warehouse": "Warehouse",
+      "article": "Article",
+      "stockAfter": "Stock after",
+      "user": "Booked by",
+      "recipient": "Recipient",
+      "ticket": "Ticket",
+      "comment": "Comment",
+      "counted": "Counted",
+      "adjustments": "Adjustments",
+      "dueDate": "Due",
+      "items": "Items"
+    }
   }
 }
