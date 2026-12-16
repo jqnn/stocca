@@ -193,10 +193,10 @@ Open <http://localhost:3000/setup> to create the first administrator.
 
 ## First-run setup
 
-1. **Create the administrator.** As long as no user exists, stocca redirects every request to **`/setup`**, where you create the first administrator account (user name, password and an optional email address). You are signed in afterwards.
+> [!WARNING]
+> Until the first user exists, `/setup` is reachable by anyone who can reach the instance. Complete the setup immediately after the first start. Once a user exists, `/setup` is closed permanently.
 
-   > [!WARNING]
-   > Until the first user exists, `/setup` is reachable by anyone who can reach the instance. Complete the setup immediately after the first start. Once a user exists, `/setup` is closed permanently.
+1. **Create the administrator.** As long as no user exists, stocca redirects every request to **`/setup`**, where you create the first administrator account (user name, password and an optional email address). You are signed in afterwards.
 
 2. **Review the settings** under **Settings**:
 
