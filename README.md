@@ -14,7 +14,9 @@ book stock with a hand scanner or a phone camera, and never run out of what your
 [![Container image](https://img.shields.io/badge/image-ghcr.io%2Fjqnn%2Fstocca-2496ED?logo=docker&logoColor=white)](https://github.com/jqnn/stocca/pkgs/container/stocca)
 ![Node.js](https://img.shields.io/badge/node-%E2%89%A522-339933?logo=nodedotjs&logoColor=white)
 ![Bun](https://img.shields.io/badge/bun-1.3-000000?logo=bun&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+[Live demo](https://stocca.alytic.de) ·
 [Features](#features) ·
 [Quick start](#quick-start) ·
 [Configuration](#configuration) ·
@@ -68,6 +70,9 @@ Every item gets an immutable Code128 barcode. Staff book withdrawals and receipt
 | **Deployment** | Single Docker container plus MySQL/MariaDB |
 
 The full functional specification is available in [`docs/SPEC.md`](docs/SPEC.md) (German).
+
+> [!TIP]
+> **Try it out:** a public demo runs at [stocca.alytic.de](https://stocca.alytic.de), with one-click sign-in. Its data is reset regularly.
 
 ## Features
 
@@ -438,4 +443,4 @@ To report a vulnerability, please contact the maintainers privately via [GitHub 
 
 ## License
 
-This repository does not include a license yet. Until one is added, all rights are reserved by the copyright holder.
+stocca is released under the [MIT License](LICENSE).
