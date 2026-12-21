@@ -23,6 +23,7 @@ import {
 import { Form } from "~/components/ui/form";
 import { createZodErrorMap } from "~/components/forms/error-map";
 import { isDemoRestrictedError } from "~/lib/demo";
+import { useDemo } from "~/context/DemoProvider";
 import { cn } from "~/lib/utils";
 
 /**
@@ -62,6 +63,11 @@ export interface FormDialogProps<TInput extends FieldValues, TOutput> {
   ) => Promise<void> | void;
   /** Disables the submit button, e.g. while required options are loading. */
   submitDisabled?: boolean;
+  /**
+   * The server rejects this submission on demo instances: the form still
+   * opens, but the submit button is disabled with a short note.
+   */
+  disabledInDemo?: boolean;
   /** Extra classes of the dialog, e.g. a wider `sm:max-w-lg`. */
   contentClassName?: string;
   children: (form: FormDialogForm<TInput, TOutput>) => React.ReactNode;
@@ -82,12 +88,14 @@ export function FormDialog<TInput extends FieldValues, TOutput>({
   submitLabel,
   onSubmit,
   submitDisabled = false,
+  disabledInDemo = false,
   contentClassName,
   children,
 }: FormDialogProps<TInput, TOutput>) {
   const t = useTranslations();
   const rootErrorId = React.useId();
   const errorMap = React.useMemo(() => createZodErrorMap(t), [t]);
+  const demoBlocked = useDemo() !== null && disabledInDemo;
 
   const form = useForm<TInput, unknown, TOutput>({
     resolver: zodResolver(schema, { errorMap }),
@@ -142,8 +150,16 @@ export function FormDialog<TInput extends FieldValues, TOutput>({
               {rootError}
             </p>
 
-            <DialogFooter>
-              <Button type="submit" disabled={isSubmitting || submitDisabled}>
+            <DialogFooter className="items-center">
+              {demoBlocked && (
+                <p className="text-muted-foreground text-sm sm:mr-auto">
+                  {t("demo.disabled")}
+                </p>
+              )}
+              <Button
+                type="submit"
+                disabled={isSubmitting || submitDisabled || demoBlocked}
+              >
                 {isSubmitting && (
                   <Loader2Icon className="animate-spin" aria-hidden="true" />
                 )}

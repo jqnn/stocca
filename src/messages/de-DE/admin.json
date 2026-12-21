@@ -300,7 +300,6 @@
     "emptyHint": "Lege einen Schlüssel an, um stocca z. B. an ein Ticketsystem anzubinden.",
     "disabled": "Die REST-API ist ausgeschaltet; Anfragen werden abgelehnt.",
     "openSettings": "In den Einstellungen einschalten",
-    "demo": "In der Demo können keine API-Schlüssel angelegt werden.",
     "usage": "Schicke den Schlüssel im Authorization-Header mit. Höchstens {limit, plural, =0 {unbegrenzt viele Anfragen} other {# Anfragen pro Minute}}. Alle Endpunkte stehen in docs/API.md.",
     "createdTitle": "Schlüssel erstellt",
     "createdDescription": "Kopiere den Schlüssel jetzt: Er wird nur dieses eine Mal angezeigt.",
@@ -362,7 +361,6 @@
     "deleteTitle": "Webhook „{name}“ löschen?",
     "deleteDescription": "Es werden keine Ereignisse mehr an diese URL gesendet.",
     "empty": "Noch keine Webhooks",
-    "emptyHint": "Lege einen Webhook an, um z. B. Unterschreitungen des Mindestbestands in einem Teams-Kanal zu sehen.",
-    "demo": "In der Demo können keine Webhooks angelegt oder geändert werden."
+    "emptyHint": "Lege einen Webhook an, um z. B. Unterschreitungen des Mindestbestands in einem Teams-Kanal zu sehen."
   }
 }

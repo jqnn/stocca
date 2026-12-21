@@ -32,6 +32,8 @@ export default function CreateAuthenticationMethodDialog({
       title={t("forms.authMethod.title")}
       description={t("forms.authMethod.description")}
       submitLabel={t("common.create")}
+      // directory methods cannot be added on demo instances
+      disabledInDemo
       schema={createAuthMethodFormSchema}
       defaultValues={{
         type: AuthMethodType.AD,

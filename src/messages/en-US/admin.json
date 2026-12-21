@@ -300,7 +300,6 @@
     "emptyHint": "Create a key to connect stocca to, for example, a ticket system.",
     "disabled": "The REST API is switched off; requests are rejected.",
     "openSettings": "Enable it in the settings",
-    "demo": "API keys cannot be created in the demo.",
     "usage": "Send the key in the Authorization header. At most {limit, plural, =0 {unlimited requests} other {# requests per minute}}. All endpoints are listed in docs/API.md.",
     "createdTitle": "Key created",
     "createdDescription": "Copy the key now: it is shown only this once.",
@@ -362,7 +361,6 @@
     "deleteTitle": "Delete the webhook “{name}”?",
     "deleteDescription": "No more events will be sent to this URL.",
     "empty": "No webhooks yet",
-    "emptyHint": "Create a webhook to see, for example, low stock in a Teams channel.",
-    "demo": "Webhooks cannot be created or changed in the demo."
+    "emptyHint": "Create a webhook to see, for example, low stock in a Teams channel."
   }
 }

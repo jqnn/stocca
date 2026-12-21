@@ -18,9 +18,6 @@
     "noReset": "Data is reset when the server restarts.",
     "switchAccount": "Switch account"
   },
-  "authMethods": "Directory connections (Active Directory, LDAP) cannot be added in the demo.",
   "restricted": "This action is disabled in the demo.",
-  "rateLimits": "Rate limits cannot be changed in the demo.",
-  "mail": "Email is disabled in the demo, so that the server sends no mail to any address.",
-  "articleMedia": "Photos and order links cannot be added in the demo because every visitor would see them."
+  "disabled": "Disabled in the demo."
 }

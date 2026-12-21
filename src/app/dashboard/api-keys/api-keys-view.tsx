@@ -68,10 +68,7 @@ export function ApiKeysView({ baseUrl }: { baseUrl: string }) {
         title={t("common.sidebar.apiKeys")}
         description={t("admin.apiKeys.description")}
         actions={
-          <Button
-            onClick={() => setCreateOpen(true)}
-            disabled={!data || data.demo}
-          >
+          <Button onClick={() => setCreateOpen(true)} disabled={!data}>
             <IconPlus aria-hidden="true" />
             {t("admin.apiKeys.new")}
           </Button>
@@ -91,11 +88,6 @@ export function ApiKeysView({ baseUrl }: { baseUrl: string }) {
                   {t("admin.apiKeys.openSettings")}
                 </Link>
               )}
-            </div>
-          )}
-          {data.demo && (
-            <div className="bg-muted rounded-lg p-3 text-sm">
-              {t("admin.apiKeys.demo")}
             </div>
           )}
           <div className="bg-muted/50 rounded-lg border p-3 text-sm">
@@ -253,6 +245,7 @@ function CreateApiKeyDialog({
       title={t("admin.apiKeys.newTitle")}
       description={t("admin.apiKeys.newDescription")}
       submitLabel={t("common.create")}
+      disabledInDemo
       schema={z.object({
         name: z.string().trim().min(1).max(API_KEY_NAME_MAX),
         access: z.enum(["readWrite", "readOnly"]),
