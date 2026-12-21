@@ -395,7 +395,7 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
           </Panel>
           <p className="text-muted-foreground px-1 text-sm">
             {demo
-              ? t("demo.rateLimits")
+              ? t("demo.disabled")
               : t("admin.settings.rateLimit.perInstance")}
           </p>
         </Section>

@@ -18,9 +18,6 @@
     "noReset": "Die Daten werden beim Neustart des Servers zurückgesetzt.",
     "switchAccount": "Konto wechseln"
   },
-  "authMethods": "Verzeichnisanbindungen (Active Directory, LDAP) können in der Demo nicht angelegt werden.",
   "restricted": "Diese Aktion ist in der Demo deaktiviert.",
-  "rateLimits": "Die Anfragebegrenzung kann in der Demo nicht geändert werden.",
-  "mail": "E-Mail ist in der Demo deaktiviert, damit der Server keine Mails an beliebige Adressen verschickt.",
-  "articleMedia": "Fotos und Bestelllinks können in der Demo nicht hinzugefügt werden, weil sie für alle Besucher sichtbar wären."
+  "disabled": "In der Demo deaktiviert."
 }

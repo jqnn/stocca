@@ -106,7 +106,9 @@ function LoadedMailSettings({ data }: { data: MailData }) {
       description={t("admin.mail.description")}
     >
       {demo && (
-        <p className="text-muted-foreground px-1 text-sm">{t("demo.mail")}</p>
+        <p className="text-muted-foreground px-1 text-sm">
+          {t("demo.disabled")}
+        </p>
       )}
 
       <Form {...form}>

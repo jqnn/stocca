@@ -76,20 +76,12 @@ export function WebhooksView() {
         title={t("common.sidebar.webhooks")}
         description={t("admin.webhooks.description")}
         actions={
-          <Button
-            onClick={() => setEditing("new")}
-            disabled={!data || data.demo}
-          >
+          <Button onClick={() => setEditing("new")} disabled={!data}>
             <IconPlus aria-hidden="true" />
             {t("admin.webhooks.new")}
           </Button>
         }
       />
-      {data?.demo && (
-        <div className="bg-muted mb-4 rounded-lg p-3 text-sm">
-          {t("admin.webhooks.demo")}
-        </div>
-      )}
 
       {status === "pending" ? (
         <ListSkeleton />
@@ -176,6 +168,7 @@ export function WebhooksView() {
                         variant="outline"
                         size="sm"
                         disabled={data.demo || testing === hook.id}
+                        title={data.demo ? t("demo.disabled") : undefined}
                         onClick={() => void sendTest(hook)}
                       >
                         {t("admin.webhooks.test")}
@@ -183,7 +176,6 @@ export function WebhooksView() {
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={data.demo}
                         onClick={() => setEditing(hook)}
                       >
                         {t("common.edit")}
@@ -268,6 +260,7 @@ function WebhookFormDialog({
       description={t("admin.webhooks.formDescription")}
       submitLabel={t(webhook ? "common.save" : "common.create")}
       contentClassName="sm:max-w-lg"
+      disabledInDemo
       schema={schema}
       defaultValues={{
         name: webhook?.name ?? "",

@@ -11,14 +11,12 @@ import { textColumn, dataColumn } from "~/components/table/table";
 import TableActions from "~/components/table/table-actions";
 import Spinner from "~/components/ui/spinner";
 import { useTranslations } from "next-intl";
-import { useDemo } from "~/context/DemoProvider";
 
 type AuthMethodRow = RouterOutputs["authMethod"]["findAll"][number];
 
 export default function AuthenticationMethodsTable() {
   const t = useTranslations();
   const utils = api.useUtils();
-  const demo = useDemo() !== null;
   const [createOpen, setCreateOpen] = React.useState<boolean>(false);
   const [deleteId, setDeleteId] = React.useState<number | null>(null);
   const { data, status } = api.authMethod.findAll.useQuery();
@@ -48,13 +46,8 @@ export default function AuthenticationMethodsTable() {
       data={data}
       columns={columns}
       title={t("common.sidebar.authMethods")}
-      description={
-        demo
-          ? `${t("user.admin.authMethods")} ${t("demo.authMethods")}`
-          : t("user.admin.authMethods")
-      }
-      // directory methods cannot be added on demo instances
-      onButtonClick={demo ? undefined : () => setCreateOpen(true)}
+      description={t("user.admin.authMethods")}
+      onButtonClick={() => setCreateOpen(true)}
     >
       {createOpen && (
         <CreateAuthenticationMethodDialog

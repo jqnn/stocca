@@ -223,6 +223,7 @@ export function ArticleFormDialog({
               placeholder="https://"
               maxLength={URL_MAX}
               readOnly={demo}
+              description={demo ? t("demo.disabled") : undefined}
             />
             <div className="sm:col-span-2">
               <TextareaField
@@ -243,7 +244,7 @@ export function ArticleFormDialog({
           />
           {demo && (
             <p className="text-muted-foreground -mt-2 text-xs">
-              {t("demo.articleMedia")}
+              {t("demo.disabled")}
             </p>
           )}
 
