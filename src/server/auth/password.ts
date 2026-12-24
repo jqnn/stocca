@@ -23,11 +23,6 @@ export function isLegacySha256Hash(storedHash: string): boolean {
   return LEGACY_SHA256_PATTERN.test(storedHash);
 }
 
-/** The digest earlier versions stored; only used to check their hashes. */
-function legacyDigest(password: string): string {
-  return createHash("sha256").update(password, "utf8").digest("hex");
-}
-
 /**
  * Protects a legacy hash without knowing the password: argon2id of the digest.
  * The next sign-in replaces it with a plain argon2id hash of the password.
@@ -36,31 +31,39 @@ export async function wrapLegacyHash(legacyHash: string): Promise<string> {
   return `${WRAPPED_SHA256_PREFIX}${await hash(legacyHash.toLowerCase(), ARGON2_OPTIONS)}`;
 }
 
+async function verifyArgon2(storedHash: string, password: string | Buffer) {
+  try {
+    return await verify(storedHash, password);
+  } catch {
+    // Malformed or unsupported hash string.
+    return false;
+  }
+}
+
 export async function verifyPassword(
   storedHash: string,
   password: string,
 ): Promise<PasswordVerification> {
-  if (isLegacySha256Hash(storedHash)) {
+  const wrapped = storedHash.startsWith(WRAPPED_SHA256_PREFIX);
+  if (wrapped || isLegacySha256Hash(storedHash)) {
     const expected = Buffer.from(storedHash.toLowerCase(), "utf8");
-    const actual = Buffer.from(legacyDigest(password), "utf8");
-    const valid =
-      expected.length === actual.length && timingSafeEqual(expected, actual);
+    const actual = Buffer.from(
+      createHash("sha256").update(password, "utf8").digest("hex"),
+      "utf8",
+    );
+    const valid = wrapped
+      ? await verifyArgon2(
+          storedHash.slice(WRAPPED_SHA256_PREFIX.length),
+          actual,
+        )
+      : expected.length === actual.length && timingSafeEqual(expected, actual);
     return { valid, needsRehash: valid };
   }
 
-  try {
-    if (storedHash.startsWith(WRAPPED_SHA256_PREFIX)) {
-      const valid = await verify(
-        storedHash.slice(WRAPPED_SHA256_PREFIX.length),
-        legacyDigest(password),
-      );
-      return { valid, needsRehash: valid };
-    }
-    return { valid: await verify(storedHash, password), needsRehash: false };
-  } catch {
-    // Malformed or unsupported hash string.
-    return { valid: false, needsRehash: false };
-  }
+  return {
+    valid: await verifyArgon2(storedHash, password),
+    needsRehash: false,
+  };
 }
 
 let dummyHash: Promise<string> | undefined;
