@@ -24,7 +24,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.0.1",
+    "@hookform/resolvers": "^7.0.22",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/client": "^6.5.0",
     "@radix-ui/react-alert-dialog": "^1.1.7",
