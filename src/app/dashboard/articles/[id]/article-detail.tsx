@@ -21,9 +21,10 @@ import {
 } from "@tabler/icons-react";
 import { WarehouseRole } from "@prisma/client";
 import { api, type RouterOutputs } from "~/trpc/react";
-import { PageHeader } from "~/components/ui/site-header";
+import { EntityTitle, PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
-import { Skeleton } from "~/components/ui/skeleton";
+import { Missing } from "~/components/states/missing";
+import { DetailView } from "~/components/states/detail-view";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,9 +57,28 @@ type StockRow = Article["stocks"][number];
 
 export function ArticleDetail({ id }: { id: number }) {
   const t = useTranslations();
+  const query = api.article.get.useQuery({ id });
+
+  return (
+    <DetailView
+      query={query}
+      back={{
+        href: "/dashboard/articles",
+        label: t("common.sidebar.articles"),
+      }}
+      errorTitle={t("errors.load.article")}
+      aside
+    >
+      {(data) => <LoadedArticle article={data} />}
+    </DetailView>
+  );
+}
+
+function LoadedArticle({ article }: { article: Article }) {
+  const { id } = article;
+  const t = useTranslations();
   const format = useFormatter();
   const utils = api.useUtils();
-  const { data: article } = api.article.get.useQuery({ id });
   const setActive = api.article.setActive.useMutation();
   const clearOrdered = api.stock.clearOrdered.useMutation();
 
@@ -75,8 +95,6 @@ export function ArticleDetail({ id }: { id: number }) {
     void utils.booking.journal.invalidate();
   }, [utils, id]);
 
-  if (!article) return <Skeleton className="h-96 w-full rounded-xl" />;
-
   const facts: [string, React.ReactNode][] = [
     [t("inventory.articles.code"), <code key="code">{article.code}</code>],
     [t("inventory.articles.category"), article.category.name],
@@ -92,10 +110,10 @@ export function ArticleDetail({ id }: { id: number }) {
           href={article.orderUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex items-center gap-1 break-all underline"
+          className="inline-flex max-w-full items-center gap-1 break-all underline"
         >
-          {new URL(article.orderUrl).hostname}
-          <IconExternalLink className="size-3.5" aria-hidden="true" />
+          {hostOf(article.orderUrl)}
+          <IconExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
         </a>
       ),
     ],
@@ -117,14 +135,13 @@ export function ArticleDetail({ id }: { id: number }) {
           label: t("common.sidebar.articles"),
         }}
         title={
-          <span className="flex flex-wrap items-center gap-2">
-            {article.name}
+          <EntityTitle name={article.name}>
             {!article.active && (
               <StatusPill tone="muted">
                 {t("inventory.articles.inactive")}
               </StatusPill>
             )}
-          </span>
+          </EntityTitle>
         }
         description={article.description}
         actions={
@@ -175,17 +192,20 @@ export function ArticleDetail({ id }: { id: number }) {
             </div>
           )}
           <dl className="grid gap-3 text-sm">
-            {facts
-              .filter(
-                ([, value]) =>
-                  value !== null && value !== undefined && value !== "",
-              )
-              .map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-muted-foreground text-xs">{label}</dt>
-                  <dd className="break-words">{value}</dd>
-                </div>
-              ))}
+            {facts.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground text-xs">{label}</dt>
+                <dd className="wrap-anywhere">
+                  {value === null || value === undefined || value === "" ? (
+                    <span className="text-muted-foreground">
+                      {t("common.notSet")}
+                    </span>
+                  ) : (
+                    value
+                  )}
+                </dd>
+              </div>
+            ))}
           </dl>
         </aside>
 
@@ -224,7 +244,10 @@ export function ArticleDetail({ id }: { id: number }) {
                 <TableBody>
                   {article.stocks.map((row) => (
                     <TableRow key={row.warehouseId}>
-                      <TableCell className="font-medium">
+                      <TableCell
+                        className="max-w-48 truncate font-medium"
+                        title={row.warehouseName}
+                      >
                         {row.warehouseName}
                       </TableCell>
                       <TableCell className="text-right">
@@ -235,22 +258,33 @@ export function ArticleDetail({ id }: { id: number }) {
                         />
                       </TableCell>
                       <TableCell className="text-muted-foreground text-right tabular-nums">
-                        {row.minQuantity || "–"}
+                        {row.minQuantity ? (
+                          format.number(row.minQuantity)
+                        ) : (
+                          <Missing />
+                        )}
                       </TableCell>
                       <TableCell className="text-muted-foreground text-right tabular-nums">
-                        {row.targetQuantity || "–"}
+                        {row.targetQuantity ? (
+                          format.number(row.targetQuantity)
+                        ) : (
+                          <Missing />
+                        )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {row.reserved > 0 ? (
                           <span className="text-amber-700 dark:text-amber-400">
-                            {row.reserved}
+                            {format.number(row.reserved)}
                           </span>
                         ) : (
                           <span className="text-muted-foreground">–</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {row.location}
+                      <TableCell
+                        className="text-muted-foreground max-w-40 truncate"
+                        title={row.location ?? undefined}
+                      >
+                        {row.location ?? <Missing />}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-2">
@@ -369,6 +403,15 @@ export function ArticleDetail({ id }: { id: number }) {
       )}
     </>
   );
+}
+
+/** The host of a link, or the text itself if it is no valid address. */
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
 }
 
 function RowMenu({

@@ -40,12 +40,24 @@ export function ArticlePicker({
   const [active, setActive] = React.useState(0);
   const query = useDebounced(search.trim());
 
-  const { data } = api.article.list.useQuery(
+  const tErrors = useTranslations("errors");
+  const list = api.article.list.useQuery(
     { search: query },
     { enabled: query.length >= 2, placeholderData: (previous) => previous },
   );
-  const results = query.length >= 2 ? (data ?? []).slice(0, MAX_RESULTS) : [];
+  const results =
+    query.length >= 2 ? (list.data ?? []).slice(0, MAX_RESULTS) : [];
   const expanded = open && results.length > 0;
+
+  // says why there are no suggestions instead of just showing none
+  const message =
+    !open || query.length < 2 || search.trim() !== query
+      ? null
+      : list.error
+        ? tErrors("load.articles")
+        : list.data?.length === 0 && !list.isPlaceholderData
+          ? t("empty", { query })
+          : null;
 
   const pick = (article: PickedArticle) => {
     onPick(article);
@@ -124,6 +136,14 @@ export function ArticlePicker({
           </li>
         ))}
       </ul>
+      {message && (
+        <p
+          role="status"
+          className="bg-popover text-muted-foreground absolute z-20 mt-1 w-full rounded-lg border px-3 py-2 text-sm wrap-anywhere shadow"
+        >
+          {message}
+        </p>
+      )}
     </div>
   );
 }

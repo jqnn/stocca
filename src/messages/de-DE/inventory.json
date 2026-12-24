@@ -3,7 +3,7 @@
   "chooseWarehouse": "Lager wählen",
   "allWarehouses": "Alle Lager",
   "noWarehouses": "Noch keine Lager",
-  "noWarehousesHint": "Lege zuerst ein Lager an; Bestände werden pro Lager geführt.",
+  "noWarehousesHint": "Bestände werden pro Lager geführt. Lege das erste an, dann kann es losgehen.",
   "readOnly": "In diesem Lager kannst du nur lesen. Bitte einen Verwalter um die Rolle Mitarbeiter, um zu buchen.",
   "errors": {
     "WAREHOUSE_ARCHIVED": "Das Lager ist archiviert. Buchungen sind nicht möglich.",
@@ -61,7 +61,10 @@
     "kitWithdrawn": "{quantity}× Set {name} entnommen",
     "kitReceived": "{quantity}× Set {name} eingebucht",
     "bookKitWithdrawal": "{quantity} {quantity, plural, one {Set} other {Sets}} entnehmen",
-    "bookKitReceipt": "{quantity} {quantity, plural, one {Set} other {Sets}} einbuchen"
+    "bookKitReceipt": "{quantity} {quantity, plural, one {Set} other {Sets}} einbuchen",
+    "lookupFailed": "Der Barcode konnte nicht geprüft werden",
+    "undoPartial": "{done} von {total} Buchungen rückgängig gemacht",
+    "undoPartialHint": "Der Rest ist noch gebucht. Tippe erneut auf „Rückgängig“, um ihn nachzuholen."
   },
   "allCategories": "Alle Kategorien",
   "articles": {
@@ -98,15 +101,18 @@
     "total": "Gesamtbestand",
     "inactive": "Deaktiviert",
     "labelMissing": "Kein Etikett",
-    "empty": "Keine Artikel gefunden",
-    "emptyHint": "Lege den ersten Artikel an oder ändere den Filter.",
+    "empty": "Noch keine Artikel",
+    "emptyHint": "Hier steht alles, was ihr ausgebt, z. B. Kabel und Toner. Lege den ersten Artikel an, der Barcode kommt automatisch.",
     "deactivate": "Deaktivieren",
     "activate": "Wieder aktivieren",
     "deactivateTitle": "Artikel deaktivieren?",
     "deactivateDescription": "Er kann nicht mehr gebucht werden und verschwindet aus dem Katalog. Bestand und Historie bleiben; ein Verwalter kann ihn noch ausbuchen.",
     "activateTitle": "Artikel wieder aktivieren?",
     "activateDescription": "Er kann wieder gebucht werden.",
-    "intro": "Der Katalog der Verbrauchsmaterialien. Bestände werden pro Lager geführt."
+    "intro": "Der Katalog der Verbrauchsmaterialien. Bestände werden pro Lager geführt.",
+    "emptyAsk": "Hier steht alles, was ihr ausgebt. Operatoren und Administratoren legen Artikel an.",
+    "allPrinted": "Alle Etiketten sind gedruckt",
+    "allPrintedHint": "Jeder Artikel hat sein Etikett. Neue Artikel erscheinen hier, bis ihres gedruckt ist."
   },
   "article": {
     "stockPerWarehouse": "Bestand pro Lager",
@@ -153,10 +159,16 @@
     "filterNegative": "Negativ",
     "total": "Gesamt",
     "export": "CSV exportieren",
-    "empty": "Keine Artikel passen zum Filter.",
+    "empty": "Noch kein Bestand",
     "targetQuantity": "Zielbestand",
     "targetQuantityHint": "Optional. Die Nachbestellliste schlägt vor, bis hierhin aufzufüllen. 0 heißt: bis zum Mindestbestand.",
-    "targetBelowMinimum": "Der Zielbestand darf nicht unter dem Mindestbestand liegen."
+    "targetBelowMinimum": "Der Zielbestand darf nicht unter dem Mindestbestand liegen.",
+    "emptyHint": "Der Bestand erscheint, sobald es Artikel gibt. Lege zuerst einen Artikel an.",
+    "openArticles": "Zu den Artikeln",
+    "noneBelow": "Alles über dem Mindestbestand",
+    "noneBelowHint": "Kein Artikel ist knapp. Es gibt nichts nachzubestellen.",
+    "noneNegative": "Kein negativer Bestand",
+    "noneNegativeHint": "Alle Buchungen gehen auf. Es gibt nichts nachzuzählen."
   },
   "journal": {
     "description": "Jede Bestandsbewegung, neueste zuerst. Fehler werden per Storno rückgängig gemacht.",
@@ -183,12 +195,14 @@
     "recipient": "Empfänger",
     "ticket": "Ticket (optional)",
     "ticketColumn": "Ticket",
-    "searchPlaceholder": "Empfänger, Ticket, Kommentar …"
+    "searchPlaceholder": "Empfänger, Ticket, Kommentar …",
+    "emptyHint": "Jede Entnahme und jeder Zugang erscheint hier. Scanne ein Etikett, um zu buchen.",
+    "openScan": "Jetzt scannen"
   },
   "reorder": {
     "description": "Aktive Artikel unter Mindestbestand. Markiere sie als bestellt; der nächste Zugang entfernt die Markierung.",
     "empty": "Nichts nachzubestellen",
-    "emptyHint": "Alle Artikel in diesem Lager sind auf oder über dem Mindestbestand.",
+    "emptyHint": "Alle Artikel in diesem Lager haben genug Bestand. Gut gemacht!",
     "missing": "Fehlt",
     "ordered": "Bestellt",
     "orderedCount": "{quantity} bestellt",
@@ -234,9 +248,10 @@
     "new": "Neue Kategorie",
     "rename": "Kategorie umbenennen",
     "empty": "Noch keine Kategorien",
-    "emptyHint": "Jeder Artikel braucht eine Kategorie, z. B. Kabel, Toner oder Batterien.",
+    "emptyHint": "Jeder Artikel braucht eine Kategorie, z. B. Kabel, Toner oder Batterien. Lege die erste an.",
     "articles": "{count, plural, =0 {keine Artikel} one {# Artikel} other {# Artikel}}",
-    "deleteTitle": "Kategorie {name} löschen?"
+    "deleteTitle": "Kategorie {name} löschen?",
+    "emptyAsk": "Jeder Artikel gehört zu einer Kategorie. Operatoren und Administratoren legen sie an."
   },
   "recipient": {
     "label": "Empfänger (optional)",
@@ -259,7 +274,7 @@
     "running": "Eine Inventur läuft. {count, plural, =0 {Noch nichts gezählt.} one {# Artikel gezählt.} other {# Artikel gezählt.}}",
     "continue": "Weiterzählen",
     "empty": "Noch keine Inventur",
-    "emptyHint": "Verwalter starten hier eine Inventur für das gewählte Lager.",
+    "emptyHint": "Zähle dieses Lager per Scan; stocca bucht die Differenzen beim Abschließen.",
     "started": "Begonnen",
     "closed": "Beendet",
     "countedArticles": "Gezählte Artikel",
@@ -297,10 +312,12 @@
     "defaultComment": "Inventur vom {date}",
     "zeroUncounted": "{count, plural, one {Den nicht gezählten Artikel auf 0 setzen} other {Die # nicht gezählten Artikel auf 0 setzen}}",
     "zeroUncountedHint": "Für eine vollständige Inventur: Was nicht gezählt wurde, ist nicht mehr da. Sonst bleibt ihr Bestand unverändert.",
-    "completed": "Inventur abgeschlossen, {adjustments, plural, =0 {keine Korrektur nötig} one {# Korrektur gebucht} other {# Korrekturen gebucht}}"
+    "completed": "Inventur abgeschlossen, {adjustments, plural, =0 {keine Korrektur nötig} one {# Korrektur gebucht} other {# Korrekturen gebucht}}",
+    "emptyAsk": "Zähle dieses Lager per Scan. Ein Verwalter des Lagers startet die Inventur."
   },
   "picker": {
-    "placeholder": "Artikel suchen (Name, Barcode, Hersteller) …"
+    "placeholder": "Artikel suchen (Name, Barcode, Hersteller) …",
+    "empty": "Kein Artikel passt zu „{query}“."
   },
   "kits": {
     "description": "Mehrere Artikel, die zusammen ausgegeben werden, z. B. ein Arbeitsplatz-Set. Ein Scan des Set-Etiketts bucht alle Artikel.",
@@ -311,7 +328,7 @@
     "namePlaceholder": "z. B. Arbeitsplatz-Set Büro",
     "search": "Set suchen …",
     "empty": "Noch keine Sets",
-    "emptyHint": "Operatoren legen Sets an, z. B. Maus, Tastatur, HDMI-Kabel und Netzteil für einen neuen Arbeitsplatz.",
+    "emptyHint": "Ein Set bucht mehrere Artikel mit einem Scan, z. B. Maus, Tastatur und Netzteil für einen neuen Arbeitsplatz.",
     "articleCount": "Artikel",
     "availability": "Verfügbar",
     "availabilityHint": "Komplette Sets, die der freie Bestand (ohne Reservierungen) im Lager hergibt.",
@@ -348,7 +365,7 @@
     "piecesCount": "{pieces} Stk. · {articles} Art.",
     "showClosed": "Ausgegebene und stornierte anzeigen",
     "empty": "Keine offenen Reservierungen",
-    "emptyHint": "Mitarbeiter legen hier Reservierungen für das gewählte Lager an.",
+    "emptyHint": "Lege Artikel für einen Rollout zurück, damit sie vorher niemand entnimmt.",
     "status": {
       "OPEN": "Offen",
       "FULFILLED": "Ausgegeben",
@@ -371,6 +388,9 @@
     "booked": "Gebuchte Entnahmen",
     "cancel": "Stornieren",
     "cancelTitle": "Reservierung stornieren?",
-    "cancelDescription": "Die Artikel werden wieder frei. Es wird nichts gebucht."
-  }
+    "cancelDescription": "Die Artikel werden wieder frei. Es wird nichts gebucht.",
+    "emptyAll": "Noch keine Reservierungen",
+    "noItemsHint": "Suche oben einen Artikel oder füge ein ganzes Set hinzu."
+  },
+  "noWarehousesAsk": "Bestände werden pro Lager geführt. Bitte einen Administrator, das erste anzulegen."
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   IconAlertTriangle,
   IconBuildingWarehouse,
@@ -13,6 +13,9 @@ import {
 import type { Role } from "@prisma/client";
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Skeleton } from "~/components/ui/skeleton";
+import { DataView } from "~/components/states/data-view";
+import { TextSkeleton } from "~/components/states/skeletons";
+import { CompactNumber } from "~/components/inventory/format";
 import { beautifyRole, cn } from "~/lib/utils";
 import { Panel, PanelTitle } from "~/app/dashboard/(admin)/overview/section";
 
@@ -22,29 +25,46 @@ type Stats = RouterOutputs["admin"]["stats"];
 const FAILED_LOGIN_THRESHOLD = 10;
 
 export function AdminStats() {
-  const { data } = api.admin.stats.useQuery();
-
-  if (!data) {
-    return (
-      <div className="flex flex-col gap-4" aria-busy="true">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }, (_, index) => (
-            <Skeleton key={index} className="h-28 rounded-xl" />
-          ))}
-        </div>
-        <Skeleton className="h-56 rounded-xl" />
-      </div>
-    );
-  }
+  const t = useTranslations();
+  const stats = api.admin.stats.useQuery();
 
   return (
-    <div className="flex flex-col gap-4">
-      <KpiGrid stats={data} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Attention stats={data} />
-        <UsersPanel stats={data} />
-      </div>
-    </div>
+    <DataView
+      query={stats}
+      errorTitle={t("errors.load.summary")}
+      errorClassName="bg-card rounded-xl"
+      skeleton={
+        <div className="flex flex-col gap-4" aria-busy="true">
+          <KpiGrid />
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Panel>
+              <PanelTitle>{t("admin.health.title")}</PanelTitle>
+              <div className="mt-3">
+                <TextSkeleton className="w-56" />
+              </div>
+            </Panel>
+            <Panel className="flex flex-col gap-4">
+              <PanelTitle>{t("admin.users.title")}</PanelTitle>
+              <div className="flex flex-col gap-3.5">
+                {Array.from({ length: 5 }, (_, index) => (
+                  <TextSkeleton key={index} className="w-full" />
+                ))}
+              </div>
+            </Panel>
+          </div>
+        </div>
+      }
+    >
+      {(data) => (
+        <div className="flex flex-col gap-4">
+          <KpiGrid stats={data} />
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Attention stats={data} />
+            <UsersPanel stats={data} />
+          </div>
+        </div>
+      )}
+    </DataView>
   );
 }
 
@@ -57,8 +77,9 @@ function Kpi({
 }: {
   icon: ReactNode;
   label: string;
-  value: ReactNode;
-  hint: string;
+  /** Both undefined while they load. */
+  value: number | undefined;
+  hint: string | undefined;
   tone?: "warning";
 }) {
   return (
@@ -68,9 +89,15 @@ function Kpi({
         {label}
       </div>
       <div className="font-display mt-2 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-        {value}
+        {value === undefined ? (
+          <div className="flex h-8 items-center sm:h-9">
+            <Skeleton className="h-6 w-14" />
+          </div>
+        ) : (
+          <CompactNumber value={value} />
+        )}
       </div>
-      <p
+      <div
         className={cn(
           "mt-1 text-xs",
           tone === "warning"
@@ -78,45 +105,46 @@ function Kpi({
             : "text-muted-foreground",
         )}
       >
-        {hint}
-      </p>
+        {hint ?? <TextSkeleton size="xs" className="w-20" />}
+      </div>
     </div>
   );
 }
 
-function KpiGrid({ stats }: { stats: Stats }) {
+function KpiGrid({ stats }: { stats?: Stats }) {
   const t = useTranslations();
-  const format = useFormatter();
-  const n = (value: number) => format.number(value);
 
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Kpi
         icon={<IconUsers />}
         label={t("admin.kpi.users")}
-        value={n(stats.users.total)}
-        hint={t("admin.kpi.usersHint", { count: stats.users.new })}
+        value={stats?.users.total}
+        hint={stats && t("admin.kpi.usersHint", { count: stats.users.new })}
       />
       <Kpi
         icon={<IconUserCheck />}
         label={t("admin.kpi.activeUsers")}
-        value={n(stats.users.active)}
+        value={stats?.users.active}
         hint={t("admin.kpi.activeUsersHint")}
       />
       <Kpi
         icon={<IconBuildingWarehouse />}
         label={t("admin.kpi.warehouses")}
-        value={n(stats.warehouses.active)}
-        hint={t("admin.kpi.warehousesHint", {
-          count: stats.warehouses.archived,
-        })}
+        value={stats?.warehouses.active}
+        hint={
+          stats &&
+          t("admin.kpi.warehousesHint", { count: stats.warehouses.archived })
+        }
       />
       <Kpi
         icon={<IconLogin />}
         label={t("admin.kpi.logins")}
-        value={n(stats.logins.succeeded)}
-        hint={t("admin.kpi.loginsHint", { count: stats.logins.failed })}
-        tone={stats.logins.failed > 0 ? "warning" : undefined}
+        value={stats?.logins.succeeded}
+        hint={
+          stats && t("admin.kpi.loginsHint", { count: stats.logins.failed })
+        }
+        tone={stats?.logins.failed ? "warning" : undefined}
       />
     </div>
   );
@@ -157,7 +185,7 @@ function Attention({ stats }: { stats: Stats }) {
                 aria-hidden="true"
                 className="text-signal mt-0.5 size-4 shrink-0"
               />
-              <span>{issue}</span>
+              <span className="min-w-0 wrap-anywhere">{issue}</span>
             </li>
           ))}
         </ul>
@@ -214,7 +242,9 @@ function UsersPanel({ stats }: { stats: Stats }) {
               className="flex items-center justify-between gap-3 py-1.5"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate">{method.description}</span>
+                <span className="truncate" title={method.description}>
+                  {method.description}
+                </span>
                 <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium">
                   {method.type}
                 </span>

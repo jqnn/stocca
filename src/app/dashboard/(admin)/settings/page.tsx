@@ -12,10 +12,12 @@ import { SettingsForm } from "~/app/dashboard/(admin)/settings/settings-form";
 export default async function SettingsPage() {
   const t = await getTranslations();
 
-  void api.settings.get.prefetch();
-  void api.settings.status.prefetch();
-  void api.mail.get.prefetch();
-  void api.database.status.prefetch();
+  await Promise.all([
+    api.settings.get.prefetch(),
+    api.settings.status.prefetch(),
+    api.mail.get.prefetch(),
+    api.database.status.prefetch(),
+  ]);
 
   return (
     <>

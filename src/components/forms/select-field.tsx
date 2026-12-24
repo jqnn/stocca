@@ -27,6 +27,8 @@ export interface SelectFieldProps<
   placeholder?: string;
   /** Shows a loading placeholder and disables the select. */
   loading?: boolean;
+  /** Set when the options failed to load; offers to load them again. */
+  onRetry?: (() => void) | false;
 }
 
 /** Radix select bound to a string form value (`""` means "nothing chosen"). */
@@ -44,8 +46,10 @@ export function SelectField<
   options,
   placeholder,
   loading = false,
+  onRetry,
 }: SelectFieldProps<TInput, TOutput, TName>) {
   const t = useTranslations("forms.select");
+  const tErrors = useTranslations("errors");
 
   return (
     <FormField
@@ -53,7 +57,26 @@ export function SelectField<
       name={name}
       disabled={disabled}
       render={({ field }) => (
-        <FieldRow label={label} description={description} required={required}>
+        <FieldRow
+          label={label}
+          description={
+            onRetry ? (
+              <span role="alert" className="text-destructive">
+                {tErrors("load.options")}{" "}
+                <button
+                  type="button"
+                  className="cursor-pointer font-medium underline"
+                  onClick={onRetry}
+                >
+                  {tErrors("retry")}
+                </button>
+              </span>
+            ) : (
+              description
+            )
+          }
+          required={required}
+        >
           <Select
             name={field.name}
             value={(field.value as string | undefined) ?? ""}

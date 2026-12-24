@@ -7,7 +7,11 @@ import {
   type DirectoryProfile,
 } from "~/server/auth/directory";
 import { audit } from "~/server/audit";
-import { getSettings, setLastDirectorySync } from "~/server/settings";
+import {
+  getLastDirectorySync,
+  getSettings,
+  setLastDirectorySync,
+} from "~/server/settings";
 import {
   availableEmail,
   createUserRecord,
@@ -18,6 +22,7 @@ import { userName as userNameSchema } from "~/lib/validators";
 import { DISPLAY_NAME_MAX } from "~/lib/validators/limits";
 import type {
   DirectorySyncMethodResult,
+  DirectorySyncProgress,
   DirectorySyncResult,
 } from "~/lib/settings";
 
@@ -28,10 +33,16 @@ const LOOKUP_CHUNK = 500;
 
 const globalForSync = globalThis as unknown as {
   stoccaDirectorySyncRunning: boolean | undefined;
+  stoccaDirectorySyncProgress: DirectorySyncProgress | null | undefined;
 };
 
 export function isDirectorySyncRunning() {
   return globalForSync.stoccaDirectorySyncRunning === true;
+}
+
+/** How far the running sync is; null when none runs. */
+export function getDirectorySyncProgress() {
+  return globalForSync.stoccaDirectorySyncProgress ?? null;
 }
 
 function chunks<T>(items: T[], size: number) {
@@ -58,6 +69,7 @@ async function syncMethod(
   options: {
     importUsers: boolean;
     role: Role;
+    onProgress: (users: DirectorySyncProgress["users"]) => void;
   },
 ): Promise<DirectorySyncMethodResult> {
   const result: DirectorySyncMethodResult = {
@@ -106,7 +118,8 @@ async function syncMethod(
     for (const user of users) existing.set(user.userName, user);
   }
 
-  for (const profile of profiles) {
+  for (const [index, profile] of profiles.entries()) {
+    options.onProgress({ done: index, total: profiles.length });
     const displayName = clipDisplayName(profile.displayName);
     const user = existing.get(profile.userName);
 
@@ -168,27 +181,44 @@ async function syncMethod(
   return result;
 }
 
-function loadDirectoryMethods(db: Db) {
+function loadDirectoryMethods(db: Db, authMethodId?: number) {
   return db.authMethod.findMany({
-    where: { type: { in: ["LDAP", "AD"] } },
+    where: { type: { in: ["LDAP", "AD"] }, id: authMethodId },
     omit: { password: false },
     orderBy: { id: "asc" },
   });
+}
+
+/** `old` with the directories in `fresh` replaced or added. */
+function mergeResults(
+  old: DirectorySyncMethodResult[],
+  fresh: DirectorySyncMethodResult[],
+) {
+  const byId = new Map(old.map((method) => [method.authMethodId, method]));
+  for (const method of fresh) byId.set(method.authMethodId, method);
+  return [...byId.values()];
 }
 
 /**
  * Synchronises users with every LDAP/AD auth method and stores the result
  * for the settings page. Only one sync runs per process at a time; returns
  * null if one is already running.
+ *
+ * With `authMethodId` only that directory is synced, e.g. to retry the one
+ * that failed. Its result replaces the old one; those of the other
+ * directories and the time of the last full sync (which the schedule goes
+ * by) stay.
  */
 export async function runDirectorySync(
   db: Db,
   {
     trigger,
     actor = null,
+    authMethodId,
   }: {
     trigger: DirectorySyncResult["trigger"];
     actor?: { id: number | null; name?: string | null } | null;
+    authMethodId?: number;
   },
 ): Promise<DirectorySyncResult | null> {
   if (isDirectorySyncRunning()) return null;
@@ -197,15 +227,25 @@ export async function runDirectorySync(
   try {
     const startedAt = new Date().toISOString();
     const settings = await getSettings(db);
-    const methods = await loadDirectoryMethods(db);
+    const methods = await loadDirectoryMethods(db, authMethodId);
 
     const results: DirectorySyncMethodResult[] = [];
-    for (const method of methods) {
+    for (const [index, method] of methods.entries()) {
+      const onProgress = (users: DirectorySyncProgress["users"]) => {
+        globalForSync.stoccaDirectorySyncProgress = {
+          current: index + 1,
+          total: methods.length,
+          description: method.description,
+          users,
+        };
+      };
+      onProgress(null);
       try {
         results.push(
           await syncMethod(db, method, {
             importUsers: settings.directorySyncImportUsers,
             role: settings.defaultRole,
+            onProgress,
           }),
         );
       } catch (error) {
@@ -232,7 +272,12 @@ export async function runDirectorySync(
       trigger,
       methods: results,
     };
-    await setLastDirectorySync(db, result);
+    const last =
+      authMethodId === undefined ? null : await getLastDirectorySync(db);
+    await setLastDirectorySync(
+      db,
+      last ? { ...last, methods: mergeResults(last.methods, results) } : result,
+    );
 
     const total = (key: "created" | "updated" | "missing") =>
       results.reduce((sum, method) => sum + method[key], 0);
@@ -252,5 +297,6 @@ export async function runDirectorySync(
     return result;
   } finally {
     globalForSync.stoccaDirectorySyncRunning = false;
+    globalForSync.stoccaDirectorySyncProgress = null;
   }
 }

@@ -5,12 +5,58 @@
     "title": "Page not found"
   },
   "unexpected": {
-    "title": "Unexpected Error",
-    "message": "Please try again later or contact an administrator.",
+    "title": "This page could not be loaded",
+    "message": "This is stocca’s fault, not yours. Try again; if that doesn’t help, tell an administrator.",
     "retry": "Try again"
   },
   "rateLimited": {
     "title": "Too many requests",
     "message": "Please wait a moment and try again."
+  },
+  "kinds": {
+    "offline": "No connection to the server. Check your network and try again.",
+    "rateLimited": "Too many requests in a short time. Wait a moment, then try again.",
+    "signedOut": "Your session has expired. Sign in again to continue.",
+    "forbidden": "You don’t have permission for this. An administrator can grant it.",
+    "notFound": "This entry no longer exists. Someone may have deleted it.",
+    "server": "This is stocca’s fault, not yours. Please try again."
+  },
+  "retry": "Try again",
+  "signIn": "Sign in again",
+  "id": "Error ID for your administrator:",
+  "idInline": "Error ID: {id}",
+  "copy": "Copy",
+  "copied": "Copied",
+  "stale": "You are seeing the last loaded data.",
+  "actionFailed": "That didn’t work",
+  "load": {
+    "articles": "The articles could not be loaded",
+    "article": "The article could not be loaded",
+    "stock": "The stock could not be loaded",
+    "kits": "The kits could not be loaded",
+    "kit": "The kit could not be loaded",
+    "categories": "The categories could not be loaded",
+    "warehouses": "The warehouses could not be loaded",
+    "warehouse": "The warehouse could not be loaded",
+    "members": "The roles could not be loaded",
+    "reservations": "The reservations could not be loaded",
+    "reservation": "The reservation could not be loaded",
+    "reorder": "The reorder list could not be loaded",
+    "stocktakes": "The stocktakes could not be loaded",
+    "stocktake": "The stocktake could not be loaded",
+    "journal": "The bookings could not be loaded",
+    "summary": "The key figures could not be loaded",
+    "webhooks": "The webhooks could not be loaded",
+    "apiKeys": "The API keys could not be loaded",
+    "users": "The users could not be loaded",
+    "authMethods": "The authentication methods could not be loaded",
+    "audit": "The audit log could not be loaded",
+    "settings": "The settings could not be loaded",
+    "mail": "The email settings could not be loaded",
+    "syncStatus": "The sync status could not be loaded",
+    "auditStatus": "The audit log status could not be loaded",
+    "database": "The database status could not be loaded",
+    "options": "The options could not be loaded.",
+    "more": "More entries could not be loaded."
   }
 }

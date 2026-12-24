@@ -23,7 +23,8 @@ export default function CreateUserDialog({
   const t = useTranslations();
   const existsMutation = api.user.exists.useMutation();
   const createMutation = api.user.create.useMutation();
-  const { data: authMethods, status } = api.authMethod.findAll.useQuery();
+  const methods = api.authMethod.findAll.useQuery();
+  const authMethods = methods.data;
   const { data: settings } = api.settings.get.useQuery();
 
   const isLocalMethod = React.useCallback(
@@ -111,7 +112,10 @@ export default function CreateUserDialog({
             label={t("forms.user.authMethod")}
             placeholder={t("forms.user.authMethodPlaceholder")}
             required
-            loading={status === "pending"}
+            loading={methods.isPending}
+            onRetry={
+              methods.isLoadingError ? () => void methods.refetch() : undefined
+            }
             options={(authMethods ?? []).map((method) => ({
               value: method.id.toString(),
               label: method.description,

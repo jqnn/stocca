@@ -14,8 +14,7 @@ export default async function UsersPage() {
   const t = await getTranslations();
   const session = await auth();
 
-  void api.user.findAll.prefetch();
-  void api.settings.get.prefetch();
+  await Promise.all([api.user.findAll.prefetch(), api.settings.get.prefetch()]);
 
   return (
     <>

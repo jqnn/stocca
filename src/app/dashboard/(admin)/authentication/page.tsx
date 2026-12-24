@@ -7,7 +7,7 @@ import { api, HydrateClient } from "~/trpc/server";
 export default async function AuthenticationMethodsPage() {
   const t = await getTranslations();
 
-  void api.authMethod.findAll.prefetch();
+  await api.authMethod.findAll.prefetch();
 
   return (
     <>

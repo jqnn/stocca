@@ -3,7 +3,7 @@
   "chooseWarehouse": "Choose a warehouse",
   "allWarehouses": "All warehouses",
   "noWarehouses": "No warehouses yet",
-  "noWarehousesHint": "Create a warehouse first; stock is kept per warehouse.",
+  "noWarehousesHint": "Stock is kept per warehouse. Create the first one to get started.",
   "readOnly": "You can only view this warehouse. Ask a manager for the staff role to book.",
   "errors": {
     "WAREHOUSE_ARCHIVED": "The warehouse is archived. Bookings are not possible.",
@@ -61,7 +61,10 @@
     "kitWithdrawn": "{quantity}× kit {name} withdrawn",
     "kitReceived": "{quantity}× kit {name} received",
     "bookKitWithdrawal": "Withdraw {quantity} {quantity, plural, one {kit} other {kits}}",
-    "bookKitReceipt": "Receive {quantity} {quantity, plural, one {kit} other {kits}}"
+    "bookKitReceipt": "Receive {quantity} {quantity, plural, one {kit} other {kits}}",
+    "lookupFailed": "The barcode could not be checked",
+    "undoPartial": "{done} of {total} bookings undone",
+    "undoPartialHint": "The rest is still booked. Choose “Undo” again to finish it."
   },
   "allCategories": "All categories",
   "articles": {
@@ -98,15 +101,18 @@
     "total": "Total stock",
     "inactive": "Deactivated",
     "labelMissing": "No label",
-    "empty": "No articles found",
-    "emptyHint": "Create the first article or change the filter.",
+    "empty": "No articles yet",
+    "emptyHint": "This lists everything you hand out, such as cables and toner. Create the first article; its barcode is assigned for you.",
     "deactivate": "Deactivate",
     "activate": "Reactivate",
     "deactivateTitle": "Deactivate the article?",
     "deactivateDescription": "It can no longer be booked and is hidden from the catalog. Its stock and history stay; a manager can still count it out.",
     "activateTitle": "Reactivate the article?",
     "activateDescription": "It can be booked again.",
-    "intro": "The catalog of consumables. Stock is kept per warehouse."
+    "intro": "The catalog of consumables. Stock is kept per warehouse.",
+    "emptyAsk": "This lists everything you hand out. Operators and administrators create articles.",
+    "allPrinted": "All labels are printed",
+    "allPrintedHint": "Every article has its label. New articles show up here until theirs is printed."
   },
   "article": {
     "stockPerWarehouse": "Stock per warehouse",
@@ -153,10 +159,16 @@
     "filterNegative": "Negative",
     "total": "Total",
     "export": "Export CSV",
-    "empty": "No articles match the filter.",
+    "empty": "No stock yet",
     "targetQuantity": "Target stock",
     "targetQuantityHint": "Optional. The reorder list suggests filling up to this. 0 means up to the minimum.",
-    "targetBelowMinimum": "The target stock must not be below the minimum."
+    "targetBelowMinimum": "The target stock must not be below the minimum.",
+    "emptyHint": "Stock appears as soon as there are articles. Create an article first.",
+    "openArticles": "Go to articles",
+    "noneBelow": "Everything is above minimum",
+    "noneBelowHint": "No article is running low. There is nothing to reorder.",
+    "noneNegative": "No negative stock",
+    "noneNegativeHint": "All bookings add up. There is nothing to recount."
   },
   "journal": {
     "description": "Every stock movement, newest first. Mistakes are undone with a reversal.",
@@ -183,12 +195,14 @@
     "recipient": "Recipient",
     "ticket": "Ticket (optional)",
     "ticketColumn": "Ticket",
-    "searchPlaceholder": "Recipient, ticket, comment …"
+    "searchPlaceholder": "Recipient, ticket, comment …",
+    "emptyHint": "Every withdrawal and receipt shows up here. Scan a label to book.",
+    "openScan": "Scan now"
   },
   "reorder": {
     "description": "Active articles below their minimum stock. Mark them as ordered; the next goods receipt clears the mark.",
     "empty": "Nothing to reorder",
-    "emptyHint": "All articles in this warehouse are at or above their minimum.",
+    "emptyHint": "Every article in this warehouse is well stocked. Nice work!",
     "missing": "Missing",
     "ordered": "Ordered",
     "orderedCount": "{quantity} ordered",
@@ -234,9 +248,10 @@
     "new": "New category",
     "rename": "Rename category",
     "empty": "No categories yet",
-    "emptyHint": "Every article needs a category, e.g. cables, toner or batteries.",
+    "emptyHint": "Every article needs a category, such as cables, toner or batteries. Create the first one.",
     "articles": "{count, plural, =0 {no articles} one {# article} other {# articles}}",
-    "deleteTitle": "Delete the category {name}?"
+    "deleteTitle": "Delete the category {name}?",
+    "emptyAsk": "Every article belongs to a category. Operators and administrators create them."
   },
   "recipient": {
     "label": "Recipient (optional)",
@@ -259,7 +274,7 @@
     "running": "A stocktake is running. {count, plural, =0 {Nothing counted yet.} one {# article counted.} other {# articles counted.}}",
     "continue": "Continue counting",
     "empty": "No stocktakes yet",
-    "emptyHint": "Managers start a stocktake for the chosen warehouse here.",
+    "emptyHint": "Count this warehouse by scanning; stocca books the differences when you finish.",
     "started": "Started",
     "closed": "Ended",
     "countedArticles": "Counted articles",
@@ -297,10 +312,12 @@
     "defaultComment": "Stocktake of {date}",
     "zeroUncounted": "{count, plural, one {Set the uncounted article to 0} other {Set the # uncounted articles to 0}}",
     "zeroUncountedHint": "For a full stocktake: what was not counted is gone. Otherwise their stock stays unchanged.",
-    "completed": "Stocktake completed, {adjustments, plural, =0 {no adjustment needed} one {# adjustment booked} other {# adjustments booked}}"
+    "completed": "Stocktake completed, {adjustments, plural, =0 {no adjustment needed} one {# adjustment booked} other {# adjustments booked}}",
+    "emptyAsk": "Count this warehouse by scanning. A manager of the warehouse starts the stocktake."
   },
   "picker": {
-    "placeholder": "Search articles (name, barcode, manufacturer) …"
+    "placeholder": "Search articles (name, barcode, manufacturer) …",
+    "empty": "No article matches “{query}”."
   },
   "kits": {
     "description": "Several articles that are issued together, e.g. a workplace kit. Scanning the kit label books all of them.",
@@ -311,7 +328,7 @@
     "namePlaceholder": "e.g. office workplace kit",
     "search": "Search kits …",
     "empty": "No kits yet",
-    "emptyHint": "Operators create kits, e.g. mouse, keyboard, HDMI cable and power supply for a new workplace.",
+    "emptyHint": "A kit books several articles with one scan, such as mouse, keyboard and power supply for a new workplace.",
     "articleCount": "Articles",
     "availability": "Available",
     "availabilityHint": "Complete kits the free stock (without reservations) of the warehouse allows.",
@@ -348,7 +365,7 @@
     "piecesCount": "{pieces} pcs · {articles} art.",
     "showClosed": "Show issued and cancelled",
     "empty": "No open reservations",
-    "emptyHint": "Staff create reservations for the chosen warehouse here.",
+    "emptyHint": "Set articles aside for a rollout so nobody takes them first.",
     "status": {
       "OPEN": "Open",
       "FULFILLED": "Issued",
@@ -371,6 +388,9 @@
     "booked": "Booked withdrawals",
     "cancel": "Cancel",
     "cancelTitle": "Cancel the reservation?",
-    "cancelDescription": "The articles become free again. Nothing is booked."
-  }
+    "cancelDescription": "The articles become free again. Nothing is booked.",
+    "emptyAll": "No reservations yet",
+    "noItemsHint": "Search for an article above or add a whole kit."
+  },
+  "noWarehousesAsk": "Stock is kept per warehouse. Ask an administrator to create the first one."
 }

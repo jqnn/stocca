@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { adminProcedure, createTRPCRouter } from "~/server/api/trpc";
 import { auditLogInput } from "~/lib/validators";
 import { AUDIT_CATEGORIES } from "~/lib/audit";
+import { getLastDirectorySync } from "~/server/settings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** "New users" counts users created within this many days. */
@@ -20,6 +21,27 @@ function tally<T extends { _count: { _all: number } }>(
 }
 
 export const adminRouter = createTRPCRouter({
+  /**
+   * What failed in the background and still needs someone: the sidebar marks
+   * it until it is fixed, as a toast is long gone by then.
+   */
+  attention: adminProcedure.query(async ({ ctx }) => {
+    const lastSync = await getLastDirectorySync(ctx.db);
+    const failed = (lastSync?.methods ?? [])
+      .filter((method) => method.error)
+      .map((method) => method.authMethodId);
+    const [directories, webhooks] = await Promise.all([
+      // the directory may have been deleted since
+      failed.length > 0
+        ? ctx.db.authMethod.count({ where: { id: { in: failed } } })
+        : 0,
+      ctx.db.webhook.count({
+        where: { active: true, lastError: { not: null } },
+      }),
+    ]);
+    return { directories, webhooks };
+  }),
+
   /** Instance-wide figures for the dashboard's KPI tiles. */
   stats: adminProcedure.query(async ({ ctx }) => {
     const now = Date.now();

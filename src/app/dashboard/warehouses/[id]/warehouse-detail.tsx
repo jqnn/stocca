@@ -9,10 +9,13 @@ import {
   IconShieldCheck,
 } from "@tabler/icons-react";
 import { WarehouseRole } from "@prisma/client";
-import { api } from "~/trpc/react";
-import { PageHeader } from "~/components/ui/site-header";
+import { api, type RouterOutputs } from "~/trpc/react";
+import { EntityTitle, PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
-import { Skeleton } from "~/components/ui/skeleton";
+import { DataView } from "~/components/states/data-view";
+import { NoResults } from "~/components/states/no-results";
+import { RowsSkeleton } from "~/components/states/skeletons";
+import { DetailView } from "~/components/states/detail-view";
 import {
   Select,
   SelectContent,
@@ -20,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { ListSkeleton, matchesQuery } from "~/components/list-toolbar";
+import { matchesQuery } from "~/components/list-toolbar";
 import { StatusPill } from "~/components/inventory/format";
 import { SearchInput } from "~/components/inventory/search-input";
 import { ConfirmDialog } from "~/components/inventory/confirm-dialog";
@@ -38,8 +41,30 @@ const ROLES = [
 
 export function WarehouseDetail({ id }: { id: number }) {
   const t = useTranslations();
+  const query = api.warehouse.get.useQuery({ id });
+
+  return (
+    <DetailView
+      query={query}
+      back={{
+        href: "/dashboard/warehouses",
+        label: t("common.sidebar.warehouses"),
+      }}
+      errorTitle={t("errors.load.warehouse")}
+    >
+      {(data) => <LoadedWarehouse warehouse={data} />}
+    </DetailView>
+  );
+}
+
+function LoadedWarehouse({
+  warehouse,
+}: {
+  warehouse: RouterOutputs["warehouse"]["get"];
+}) {
+  const { id } = warehouse;
+  const t = useTranslations();
   const utils = api.useUtils();
-  const { data: warehouse } = api.warehouse.get.useQuery({ id });
   const members = api.warehouse.members.useQuery({ id });
   const setRole = api.warehouse.setMemberRole.useMutation();
   const setArchived = api.warehouse.setArchived.useMutation();
@@ -47,7 +72,6 @@ export function WarehouseDetail({ id }: { id: number }) {
   const [editOpen, setEditOpen] = React.useState(false);
   const [archiveOpen, setArchiveOpen] = React.useState(false);
 
-  if (!warehouse) return <Skeleton className="h-80 w-full rounded-xl" />;
   const manager = warehouse.role === WarehouseRole.MANAGER;
 
   const changeRole = (userId: number, role: WarehouseRole) => {
@@ -84,14 +108,13 @@ export function WarehouseDetail({ id }: { id: number }) {
           label: t("common.sidebar.warehouses"),
         }}
         title={
-          <span className="flex flex-wrap items-center gap-2">
-            {warehouse.name}
+          <EntityTitle name={warehouse.name}>
             {warehouse.archived && (
               <StatusPill tone="muted">
                 {t("inventory.warehouses.archived")}
               </StatusPill>
             )}
-          </span>
+          </EntityTitle>
         }
         description={
           warehouse.description ??
@@ -146,68 +169,86 @@ export function WarehouseDetail({ id }: { id: number }) {
           />
         </div>
 
-        {members.isPending ? (
-          <ListSkeleton />
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {visible.map((member) => {
-              const name = member.displayName ?? member.userName;
-              return (
-                <li
-                  key={member.id}
-                  className="flex items-center gap-3 px-4 py-2.5"
-                >
-                  <UserAvatar name={name} image={null} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{name}</p>
-                    <p className="text-muted-foreground truncate text-xs">
-                      {member.userName}
-                    </p>
-                  </div>
-                  {member.isAdministrator ? (
-                    <span
-                      className="text-muted-foreground inline-flex items-center gap-1 text-xs"
-                      title={t("inventory.warehouses.adminHint")}
-                    >
-                      <IconShieldCheck className="size-4" aria-hidden="true" />
-                      {t("inventory.warehouses.adminManager")}
-                    </span>
-                  ) : manager ? (
-                    <Select
-                      value={member.role}
-                      onValueChange={(value) => {
-                        if (isEnumValue(WarehouseRole, value)) {
-                          changeRole(member.id, value);
-                        }
-                      }}
-                    >
-                      <SelectTrigger
-                        size="sm"
-                        className="w-36"
-                        aria-label={t("inventory.warehouses.roleOf", { name })}
+        <DataView
+          query={members}
+          errorTitle={t("errors.load.members")}
+          skeleton={
+            <RowsSkeleton
+              rowClassName="px-4 py-2.5"
+              leading="size-8 rounded-full"
+              sub
+              trailing="w-36"
+            />
+          }
+          isEmpty={() => visible.length === 0}
+          empty={<NoResults query={search} onClear={() => setSearch("")} />}
+        >
+          {() => (
+            <ul className="divide-y rounded-lg border">
+              {visible.map((member) => {
+                const name = member.displayName ?? member.userName;
+                return (
+                  <li
+                    key={member.id}
+                    className="flex items-center gap-3 px-4 py-2.5"
+                  >
+                    <UserAvatar name={name} image={null} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{name}</p>
+                      <p className="text-muted-foreground truncate text-xs">
+                        {member.userName}
+                      </p>
+                    </div>
+                    {member.isAdministrator ? (
+                      <span
+                        className="text-muted-foreground inline-flex items-center gap-1 text-xs"
+                        title={t("inventory.warehouses.adminHint")}
                       >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROLES.map((role) => (
-                          <SelectItem key={role} value={role}>
-                            {beautifyWarehouseRole(t, role)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <StatusPill
-                      tone={member.role === "READER" ? "muted" : "info"}
-                    >
-                      {beautifyWarehouseRole(t, member.role)}
-                    </StatusPill>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                        <IconShieldCheck
+                          className="size-4"
+                          aria-hidden="true"
+                        />
+                        {t("inventory.warehouses.adminManager")}
+                      </span>
+                    ) : manager ? (
+                      <Select
+                        value={member.role}
+                        onValueChange={(value) => {
+                          if (isEnumValue(WarehouseRole, value)) {
+                            changeRole(member.id, value);
+                          }
+                        }}
+                      >
+                        <SelectTrigger
+                          size="sm"
+                          className="w-36"
+                          aria-label={t("inventory.warehouses.roleOf", {
+                            name,
+                          })}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ROLES.map((role) => (
+                            <SelectItem key={role} value={role}>
+                              {beautifyWarehouseRole(t, role)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <StatusPill
+                        tone={member.role === "READER" ? "muted" : "info"}
+                      >
+                        {beautifyWarehouseRole(t, member.role)}
+                      </StatusPill>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DataView>
       </section>
 
       {editOpen && (
@@ -238,15 +279,10 @@ export function WarehouseDetail({ id }: { id: number }) {
               : "inventory.warehouses.archive",
           )}
           onConfirm={async () => {
-            try {
-              await setArchived.mutateAsync({
-                id,
-                archived: !warehouse.archived,
-              });
-            } catch (error) {
-              showInventoryError(t, error);
-              throw error;
-            }
+            await setArchived.mutateAsync({
+              id,
+              archived: !warehouse.archived,
+            });
             await utils.warehouse.invalidate();
             void utils.profile.get.invalidate();
           }}

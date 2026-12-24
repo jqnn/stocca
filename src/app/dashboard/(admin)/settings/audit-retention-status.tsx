@@ -2,11 +2,13 @@
 
 import * as React from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { Loader2Icon } from "lucide-react";
 import { IconTrash } from "@tabler/icons-react";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
-import { showErrorToast, showToast } from "~/lib/utils";
+import { showInventoryError } from "~/components/inventory/errors";
+import { ErrorState } from "~/components/states/error-state";
+import { TextSkeleton } from "~/components/states/skeletons";
+import { showToast } from "~/lib/utils";
 import { pastOrNow } from "~/app/dashboard/(admin)/settings/directory-sync-status";
 
 /** Oldest audit entry, last cleanup and a "clean up now" action. */
@@ -22,7 +24,8 @@ export function AuditRetentionStatus({
   const format = useFormatter();
   const now = useNow({ updateInterval: 60_000 });
   const utils = api.useUtils();
-  const { data: status } = api.settings.status.useQuery();
+  const query = api.settings.status.useQuery();
+  const status = query.data;
 
   const prune = api.settings.pruneAuditLog.useMutation({
     onSuccess: async ({ deleted }) => {
@@ -32,10 +35,23 @@ export function AuditRetentionStatus({
         utils.admin.auditLog.invalidate(),
       ]);
     },
-    onError: () => showErrorToast(t),
+    onError: (error) => showInventoryError(t, error),
   });
 
-  if (!status) return null;
+  if (!status) {
+    return query.error ? (
+      <ErrorState
+        title={t("errors.load.auditStatus")}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        className="py-6"
+      />
+    ) : (
+      <div className="flex h-9 items-center px-1" aria-busy="true">
+        <TextSkeleton className="w-56" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -50,7 +66,11 @@ export function AuditRetentionStatus({
             : t("admin.settings.audit.empty")}
         </span>
         {status.lastPrune && (
-          <span className="text-xs">
+          <span
+            className="text-xs"
+            // the server's "seconds ago" is a moment older than the browser's
+            suppressHydrationWarning
+          >
             {t("admin.settings.audit.lastPrune", {
               time: format.relativeTime(
                 pastOrNow(status.lastPrune.at, now),
@@ -65,14 +85,11 @@ export function AuditRetentionStatus({
         <Button
           type="button"
           variant="outline"
-          disabled={prune.isPending || dirty}
+          loading={prune.isPending}
+          disabled={dirty}
           onClick={() => prune.mutate()}
         >
-          {prune.isPending ? (
-            <Loader2Icon className="animate-spin" aria-hidden="true" />
-          ) : (
-            <IconTrash aria-hidden="true" />
-          )}
+          <IconTrash aria-hidden="true" />
           {t("admin.settings.audit.pruneNow")}
         </Button>
       )}

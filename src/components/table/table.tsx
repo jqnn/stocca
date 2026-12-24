@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import * as React from "react";
 
+import { Missing } from "~/components/states/missing";
 import { cn } from "~/lib/utils";
 import type { ColumnDef, Row } from "@tanstack/react-table";
 import Link from "next/link";
@@ -122,8 +123,8 @@ function textColumn<TData extends RowData, TKey extends keyof TData>(
     header: () => <div>{headerText}</div>,
     cell: ({ row }: { row: Row<TData> }) => {
       const value = row.original[accessorKey];
-      if (value === undefined || value === null) {
-        return null;
+      if (value === undefined || value === null || value === "") {
+        return <Missing />;
       }
 
       const formattedValue = formatter ? formatter(value) : String(value);
@@ -139,7 +140,16 @@ function textColumn<TData extends RowData, TKey extends keyof TData>(
           </Link>
         );
       } else {
-        return <div>{formattedValue}</div>;
+        return (
+          <div
+            className="max-w-64 truncate"
+            title={
+              typeof formattedValue === "string" ? formattedValue : undefined
+            }
+          >
+            {formattedValue}
+          </div>
+        );
       }
     },
   };

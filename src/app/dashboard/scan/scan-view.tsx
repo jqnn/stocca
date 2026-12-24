@@ -16,6 +16,7 @@ import {
   IconPackageImport,
   IconPackages,
   IconPlus,
+  IconRefresh,
   IconX,
 } from "@tabler/icons-react";
 import { Role, WarehouseRole } from "@prisma/client";
@@ -23,12 +24,17 @@ import { api, type RouterOutputs } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { EmptyState } from "~/components/ui/empty-state";
+import { DataView } from "~/components/states/data-view";
+import { NoWarehouses } from "~/components/inventory/no-warehouses";
 import { Skeleton } from "~/components/ui/skeleton";
 import { WarehouseSelect } from "~/components/inventory/warehouse-select";
 import { useActiveWarehouse } from "~/components/inventory/use-active-warehouse";
 import { Quantity } from "~/components/inventory/format";
-import { showInventoryError } from "~/components/inventory/errors";
+import {
+  inventoryErrorMessage,
+  showInventoryError,
+} from "~/components/inventory/errors";
+import { describeError } from "~/lib/load-error";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import { QUANTITY_MAX } from "~/lib/validators/limits";
 import { cn } from "~/lib/utils";
@@ -79,12 +85,15 @@ type Done = {
 
 type Problem =
   | { kind: "unknown"; code: string }
+  /** The code could not be looked up at all. */
+  | { kind: "failed"; code: string; message: string }
   | { kind: "inactive"; code: string; name: string };
 
 export function ScanView() {
   const t = useTranslations();
   const utils = api.useUtils();
-  const { warehouses, active, setActive, loading } = useActiveWarehouse();
+  const { warehouses, active, setActive, loading, query, none } =
+    useActiveWarehouse();
   const { data: globalRole } = api.user.getRole.useQuery();
 
   const [mode, setMode] = React.useState<Mode>("WITHDRAWAL");
@@ -101,6 +110,8 @@ export function ScanView() {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const pendingRef = React.useRef<Pending | null>(null);
   const queue = React.useRef<Promise<void>>(Promise.resolve());
+  /** Bookings already undone, so a second try skips them. */
+  const reversed = React.useRef(new Set<number>());
 
   const setPending = React.useCallback((next: Pending | null) => {
     pendingRef.current = next;
@@ -131,9 +142,11 @@ export function ScanView() {
 
   const undo = React.useCallback(
     async (id: number, ids: number[] = [id]) => {
+      const open = ids.filter((id) => !reversed.current.has(id));
       try {
-        for (const bookingId of ids) {
+        for (const bookingId of open) {
           await reverseMutation.mutateAsync({ id: bookingId });
+          reversed.current.add(bookingId);
         }
         setDone((list) =>
           list.map((entry) =>
@@ -143,7 +156,17 @@ export function ScanView() {
         toast(t("inventory.scan.undone"));
         void utils.booking.invalidate();
       } catch (error) {
-        showInventoryError(t, error);
+        const done = ids.filter((id) => reversed.current.has(id)).length;
+        if (done === 0) {
+          showInventoryError(t, error);
+          return;
+        }
+        // part of a kit is already back; another try only takes the rest
+        toast.warning(
+          t("inventory.scan.undoPartial", { done, total: ids.length }),
+          { description: t("inventory.scan.undoPartialHint"), duration: 8000 },
+        );
+        void utils.booking.invalidate();
       }
     },
     [reverseMutation, t, utils],
@@ -350,6 +373,12 @@ export function ScanView() {
       if (current && !(await commit(current))) return;
 
       setProblem(null);
+      const lookupFailed = (error: unknown) =>
+        setProblem({
+          kind: "failed",
+          code,
+          message: inventoryErrorMessage(t, error) ?? describeError(t, error),
+        });
       let article: Article | null;
       try {
         article = await utils.article.byCode.fetch(
@@ -357,7 +386,7 @@ export function ScanView() {
           { staleTime: 0 },
         );
       } catch (error) {
-        showInventoryError(t, error);
+        lookupFailed(error);
         return;
       }
       if (!article) {
@@ -369,7 +398,7 @@ export function ScanView() {
             { staleTime: 0 },
           );
         } catch (error) {
-          showInventoryError(t, error);
+          lookupFailed(error);
           return;
         }
         if (!kit) {
@@ -410,23 +439,29 @@ export function ScanView() {
     focusInput();
   }, [focusInput, pending, mode, warehouseId]);
 
-  if (loading) {
-    return <Skeleton className="h-80 w-full rounded-xl" />;
-  }
-  if (warehouses.length === 0) {
+  if (none) return <NoWarehouses />;
+  if (loading || !query.data) {
     return (
-      <EmptyState
-        icon={<IconBarcode />}
-        title={t("inventory.noWarehouses")}
-        description={t("inventory.noWarehousesHint")}
-        action={
-          <Button asChild>
-            <Link href="/dashboard/warehouses">
-              {t("common.sidebar.warehouses")}
-            </Link>
-          </Button>
+      <DataView
+        query={{ ...query, data: undefined }}
+        errorTitle={t("errors.load.warehouses")}
+        skeleton={
+          <div
+            className="mx-auto flex w-full max-w-2xl flex-col gap-4"
+            aria-busy="true"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <Skeleton className="h-9 w-full sm:w-60" />
+              <Skeleton className="h-10 w-full sm:w-56" />
+            </div>
+            <Skeleton className="h-32 w-full rounded-xl" />
+            <Skeleton className="h-17 w-full rounded-xl" />
+            <Skeleton className="h-36 w-full rounded-xl" />
+          </div>
         }
-      />
+      >
+        {() => null}
+      </DataView>
     );
   }
 
@@ -587,12 +622,23 @@ export function ScanView() {
             <p className="font-medium">
               {problem.kind === "unknown"
                 ? t("inventory.scan.unknown")
-                : t("inventory.scan.inactive", { name: problem.name })}
+                : problem.kind === "failed"
+                  ? t("inventory.scan.lookupFailed")
+                  : t("inventory.scan.inactive", { name: problem.name })}
             </p>
+            {problem.kind === "failed" && (
+              <p className="text-muted-foreground text-sm">{problem.message}</p>
+            )}
             <p className="text-muted-foreground font-mono text-sm break-all">
               {problem.code}
             </p>
           </div>
+          {problem.kind === "failed" && (
+            <Button variant="outline" onClick={() => handleCode(problem.code)}>
+              <IconRefresh aria-hidden="true" />
+              {t("errors.retry")}
+            </Button>
+          )}
           {problem.kind === "unknown" && canCreate && (
             <Button asChild variant="outline">
               <Link
@@ -679,6 +725,7 @@ export function ScanView() {
                   <Button
                     size="sm"
                     variant="ghost"
+                    disabled={reverseMutation.isPending}
                     onClick={() => void undo(entry.id, entry.ids)}
                   >
                     <IconArrowBackUp aria-hidden="true" />
@@ -757,11 +804,12 @@ function PendingCard({
         <div className="min-w-0 flex-1">
           <Link
             href={`/dashboard/articles/${article.id}`}
-            className="font-display text-lg leading-tight font-semibold hover:underline"
+            className="font-display line-clamp-2 text-lg leading-tight font-semibold wrap-anywhere hover:underline"
+            title={article.name}
           >
             {article.name}
           </Link>
-          <p className="text-muted-foreground font-mono text-xs">
+          <p className="text-muted-foreground font-mono text-xs wrap-anywhere">
             {article.code} · {article.category.name}
           </p>
           <p className="mt-1 text-sm">
@@ -838,7 +886,8 @@ function PendingCard({
         <Button
           type="button"
           size="lg"
-          disabled={!canBook || busy}
+          loading={busy}
+          disabled={!canBook}
           onClick={onBook}
           className={cn(
             "h-12 flex-1 text-base text-white",
@@ -926,7 +975,8 @@ function KitCard({
         <div className="min-w-0 flex-1">
           <Link
             href={`/dashboard/kits/${kit.id}`}
-            className="font-display text-lg leading-tight font-semibold hover:underline"
+            className="font-display line-clamp-2 text-lg leading-tight font-semibold wrap-anywhere hover:underline"
+            title={kit.name}
           >
             {kit.name}
           </Link>
@@ -1013,7 +1063,8 @@ function KitCard({
         <Button
           type="button"
           size="lg"
-          disabled={!canBook || busy || kit.items.length === 0}
+          loading={busy}
+          disabled={!canBook || kit.items.length === 0}
           onClick={onBook}
           className={cn(
             "h-12 flex-1 text-base text-white",

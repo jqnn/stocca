@@ -5,12 +5,58 @@
     "title": "Seite nicht gefunden"
   },
   "unexpected": {
-    "title": "Unerwarteter Fehler",
-    "message": "Bitte versuche es später erneut oder kontaktiere einen Administrator.",
+    "title": "Diese Seite konnte nicht geladen werden",
+    "message": "Der Fehler liegt bei stocca, nicht bei dir. Versuche es erneut; hilft das nicht, gib einem Administrator Bescheid.",
     "retry": "Erneut versuchen"
   },
   "rateLimited": {
     "title": "Zu viele Anfragen",
     "message": "Bitte warte einen Moment und versuche es dann erneut."
+  },
+  "kinds": {
+    "offline": "Keine Verbindung zum Server. Prüfe dein Netzwerk und versuche es erneut.",
+    "rateLimited": "Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuche es dann erneut.",
+    "signedOut": "Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es hier weiter.",
+    "forbidden": "Dafür fehlt dir die Berechtigung. Ein Administrator kann sie dir geben.",
+    "notFound": "Den Eintrag gibt es nicht mehr. Vielleicht hat ihn jemand gelöscht.",
+    "server": "Der Fehler liegt bei stocca, nicht bei dir. Versuche es erneut."
+  },
+  "retry": "Erneut versuchen",
+  "signIn": "Neu anmelden",
+  "id": "Fehler-ID für den Administrator:",
+  "idInline": "Fehler-ID: {id}",
+  "copy": "Kopieren",
+  "copied": "Kopiert",
+  "stale": "Du siehst den letzten geladenen Stand.",
+  "actionFailed": "Das hat nicht geklappt",
+  "load": {
+    "articles": "Die Artikel konnten nicht geladen werden",
+    "article": "Der Artikel konnte nicht geladen werden",
+    "stock": "Der Bestand konnte nicht geladen werden",
+    "kits": "Die Sets konnten nicht geladen werden",
+    "kit": "Das Set konnte nicht geladen werden",
+    "categories": "Die Kategorien konnten nicht geladen werden",
+    "warehouses": "Die Lager konnten nicht geladen werden",
+    "warehouse": "Das Lager konnte nicht geladen werden",
+    "members": "Die Rollen konnten nicht geladen werden",
+    "reservations": "Die Reservierungen konnten nicht geladen werden",
+    "reservation": "Die Reservierung konnte nicht geladen werden",
+    "reorder": "Die Nachbestellliste konnte nicht geladen werden",
+    "stocktakes": "Die Inventuren konnten nicht geladen werden",
+    "stocktake": "Die Inventur konnte nicht geladen werden",
+    "journal": "Die Buchungen konnten nicht geladen werden",
+    "summary": "Die Kennzahlen konnten nicht geladen werden",
+    "webhooks": "Die Webhooks konnten nicht geladen werden",
+    "apiKeys": "Die API-Schlüssel konnten nicht geladen werden",
+    "users": "Die Benutzer konnten nicht geladen werden",
+    "authMethods": "Die Authentifizierungsmethoden konnten nicht geladen werden",
+    "audit": "Das Audit-Log konnte nicht geladen werden",
+    "settings": "Die Einstellungen konnten nicht geladen werden",
+    "mail": "Die E-Mail-Einstellungen konnten nicht geladen werden",
+    "syncStatus": "Der Stand der Synchronisation konnte nicht geladen werden",
+    "auditStatus": "Der Stand des Audit-Logs konnte nicht geladen werden",
+    "database": "Der Zustand der Datenbank konnte nicht geladen werden",
+    "options": "Die Auswahl konnte nicht geladen werden.",
+    "more": "Weitere Einträge konnten nicht geladen werden."
   }
 }

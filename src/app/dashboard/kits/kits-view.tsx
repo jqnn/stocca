@@ -13,7 +13,9 @@ import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
 import { EmptyState } from "~/components/ui/empty-state";
-import { ListSkeleton } from "~/components/list-toolbar";
+import { DataView } from "~/components/states/data-view";
+import { TableSkeleton } from "~/components/states/skeletons";
+import { NoResults } from "~/components/states/no-results";
 import {
   Table,
   TableBody,
@@ -38,11 +40,22 @@ export function KitsView() {
   const [includeInactive, setIncludeInactive] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
   const query = useDebounced(search.trim());
-  const { data, status } = api.kit.list.useQuery({
-    search: query || undefined,
-    includeInactive,
-  });
+  const list = api.kit.list.useQuery(
+    { search: query || undefined, includeInactive },
+    { placeholderData: (previous) => previous },
+  );
   const canEdit = role !== undefined && role !== Role.USER;
+
+  const head = (
+    <TableRow className="hover:bg-transparent">
+      <TableHead>{t("inventory.articles.name")}</TableHead>
+      <TableHead>{t("inventory.articles.code")}</TableHead>
+      <TableHead className="text-right">
+        {t("inventory.kits.articleCount")}
+      </TableHead>
+      <TableHead />
+    </TableRow>
+  );
 
   return (
     <>
@@ -73,62 +86,82 @@ export function KitsView() {
         </Label>
       </div>
 
-      {status === "pending" ? (
-        <ListSkeleton />
-      ) : !data || data.length === 0 ? (
-        <EmptyState
-          icon={<IconPackages />}
-          title={t("inventory.kits.empty")}
-          description={t("inventory.kits.emptyHint")}
-        />
-      ) : (
-        <div className="overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>{t("inventory.articles.name")}</TableHead>
-                <TableHead>{t("inventory.articles.code")}</TableHead>
-                <TableHead className="text-right">
-                  {t("inventory.kits.articleCount")}
-                </TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.map((kit) => (
-                <TableRow key={kit.id}>
-                  <TableCell className="max-w-80">
-                    <Link
-                      href={`/dashboard/kits/${kit.id}`}
-                      className="font-medium hover:underline"
-                    >
-                      {kit.name}
-                    </Link>
-                    {kit.description && (
-                      <div className="text-muted-foreground truncate text-xs">
-                        {kit.description}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {kit.code}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {kit._count.items}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {!kit.active && (
-                      <StatusPill tone="muted">
-                        {t("inventory.articles.inactive")}
-                      </StatusPill>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+      <DataView
+        query={list}
+        errorTitle={t("errors.load.kits")}
+        skeleton={
+          <TableSkeleton
+            head={head}
+            cells={[
+              { width: "w-48", sub: "w-32" },
+              { width: "w-20" },
+              { width: "w-6", align: "right" },
+              null,
+            ]}
+          />
+        }
+        isEmpty={(rows) => rows.length === 0}
+        empty={
+          query ? (
+            <NoResults query={query} onClear={() => setSearch("")} />
+          ) : (
+            <EmptyState
+              icon={<IconPackages />}
+              title={t("inventory.kits.empty")}
+              description={t("inventory.kits.emptyHint")}
+              action={
+                canEdit && (
+                  <Button onClick={() => setCreateOpen(true)}>
+                    <IconPlus aria-hidden="true" />
+                    {t("inventory.kits.new")}
+                  </Button>
+                )
+              }
+            />
+          )
+        }
+      >
+        {(data) => (
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>{head}</TableHeader>
+              <TableBody>
+                {data.map((kit) => (
+                  <TableRow key={kit.id}>
+                    <TableCell className="max-w-80">
+                      <Link
+                        href={`/dashboard/kits/${kit.id}`}
+                        className="block truncate font-medium hover:underline"
+                        title={kit.name}
+                      >
+                        {kit.name}
+                      </Link>
+                      {kit.description && (
+                        <div className="text-muted-foreground truncate text-xs">
+                          {kit.description}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {kit.code}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {kit._count.items}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {!kit.active && (
+                        <StatusPill tone="muted">
+                          {t("inventory.articles.inactive")}
+                        </StatusPill>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </DataView>
 
       {createOpen && (
         <KitFormDialog

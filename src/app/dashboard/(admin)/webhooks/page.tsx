@@ -6,8 +6,10 @@ import { WebhooksView } from "~/app/dashboard/(admin)/webhooks/webhooks-view";
 // Access is restricted to ADMINISTRATORs by the (admin) layout.
 export default async function Page() {
   const t = await getTranslations();
-  void api.webhook.list.prefetch();
-  void api.warehouse.list.prefetch({});
+  await Promise.all([
+    api.webhook.list.prefetch(),
+    api.warehouse.list.prefetch({}),
+  ]);
   return (
     <>
       <SiteHeader>

@@ -15,11 +15,12 @@ import {
   IconUser,
   IconX,
 } from "@tabler/icons-react";
-import { api } from "~/trpc/react";
-import { PageHeader } from "~/components/ui/site-header";
+import { api, type RouterOutputs } from "~/trpc/react";
+import { EntityTitle, PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Skeleton } from "~/components/ui/skeleton";
+import { Missing } from "~/components/states/missing";
+import { DetailView } from "~/components/states/detail-view";
 import { EmptyState } from "~/components/ui/empty-state";
 import {
   Select,
@@ -52,10 +53,59 @@ import {
 
 export function ReservationDetail({ id }: { id: number }) {
   const t = useTranslations();
+  const query = api.reservation.get.useQuery({ id });
+
+  return (
+    <DetailView
+      query={query}
+      back={{
+        href: "/dashboard/reservations",
+        label: t("common.sidebar.reservations"),
+      }}
+      errorTitle={t("errors.load.reservation")}
+    >
+      {(data) => <LoadedReservation data={data} />}
+    </DetailView>
+  );
+}
+
+function LoadedReservation({
+  data,
+}: {
+  data: RouterOutputs["reservation"]["get"];
+}) {
+  const { id } = data;
+  const t = useTranslations();
   const format = useFormatter();
   const utils = api.useUtils();
-  const { data } = api.reservation.get.useQuery({ id });
-  const setItem = api.reservation.setItem.useMutation();
+  const setItem = api.reservation.setItem.useMutation({
+    // a changed quantity shows right away and is taken back if saving fails;
+    // removing an article waits for the server
+    onMutate: async ({ articleId, quantity }) => {
+      await utils.reservation.get.cancel({ id });
+      const previous = utils.reservation.get.getData({ id });
+      if (quantity > 0) {
+        utils.reservation.get.setData({ id }, (old) =>
+          old
+            ? {
+                ...old,
+                items: old.items.map((item) =>
+                  item.article.id === articleId ? { ...item, quantity } : item,
+                ),
+              }
+            : old,
+        );
+      }
+      return { previous };
+    },
+    onError: (error, _input, context) => {
+      if (context?.previous) {
+        utils.reservation.get.setData({ id }, context.previous);
+      }
+      showInventoryError(t, error);
+    },
+    onSettled: () => reload(),
+  });
   const fulfill = api.reservation.fulfill.useMutation();
   const cancel = api.reservation.cancel.useMutation();
   const [editOpen, setEditOpen] = React.useState(false);
@@ -68,13 +118,12 @@ export function ReservationDetail({ id }: { id: number }) {
     void utils.reservation.list.invalidate();
   }, [utils, id]);
 
-  if (!data) return <Skeleton className="h-96 w-full rounded-xl" />;
-
   const saveItem = (articleId: number, quantity: number) =>
-    setItem
-      .mutateAsync({ reservationId: id, articleId, quantity })
-      .then(reload)
-      .catch((error: unknown) => showInventoryError(t, error));
+    setItem.mutate({ reservationId: id, articleId, quantity });
+  const removing =
+    setItem.isPending && setItem.variables.quantity === 0
+      ? setItem.variables.articleId
+      : null;
   const short = data.items.filter((item) => item.available < item.quantity);
   const recipient = recipientLabel(data);
   const overdue = data.status === "OPEN" && isOverdue(data.dueDate);
@@ -87,10 +136,9 @@ export function ReservationDetail({ id }: { id: number }) {
           label: t("common.sidebar.reservations"),
         }}
         title={
-          <span className="flex flex-wrap items-center gap-2">
-            {data.title}
+          <EntityTitle name={data.title}>
             <ReservationStatusPill status={data.status} />
-          </span>
+          </EntityTitle>
         }
         description={t("inventory.reservations.inWarehouse", {
           warehouse: data.warehouse.name,
@@ -123,12 +171,14 @@ export function ReservationDetail({ id }: { id: number }) {
 
       <div className="mb-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
         {recipient && (
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
             <IconUser
-              className="text-muted-foreground size-4"
+              className="text-muted-foreground size-4 shrink-0"
               aria-hidden="true"
             />
-            {recipient}
+            <span className="min-w-0 truncate" title={recipient}>
+              {recipient}
+            </span>
           </span>
         )}
         {data.ticket && (
@@ -161,7 +211,9 @@ export function ReservationDetail({ id }: { id: number }) {
           </span>
         )}
         {data.comment && (
-          <span className="text-muted-foreground">{data.comment}</span>
+          <span className="text-muted-foreground min-w-0 wrap-anywhere">
+            {data.comment}
+          </span>
         )}
       </div>
 
@@ -177,7 +229,7 @@ export function ReservationDetail({ id }: { id: number }) {
                 const existing = data.items.find(
                   (item) => item.article.id === article.id,
                 );
-                void saveItem(article.id, (existing?.quantity ?? 0) + 1);
+                saveItem(article.id, (existing?.quantity ?? 0) + 1);
               }}
             />
             <AddKit reservationId={id} onAdded={reload} />
@@ -193,6 +245,9 @@ export function ReservationDetail({ id }: { id: number }) {
           <EmptyState
             icon={<IconPackages />}
             title={t("inventory.reservations.noItems")}
+            description={
+              data.canEdit ? t("inventory.reservations.noItemsHint") : undefined
+            }
           />
         ) : (
           <div className="overflow-hidden rounded-lg border">
@@ -220,7 +275,10 @@ export function ReservationDetail({ id }: { id: number }) {
               <TableBody>
                 {data.items.map((item) => (
                   <TableRow key={item.article.id}>
-                    <TableCell className="max-w-72 truncate">
+                    <TableCell
+                      className="max-w-72 truncate"
+                      title={item.article.name}
+                    >
                       <Link
                         href={`/dashboard/articles/${item.article.id}`}
                         className="font-medium hover:underline"
@@ -231,8 +289,11 @@ export function ReservationDetail({ id }: { id: number }) {
                         {item.article.code}
                       </span>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {item.location}
+                    <TableCell
+                      className="text-muted-foreground max-w-40 truncate"
+                      title={item.location ?? undefined}
+                    >
+                      {item.location ?? <Missing />}
                     </TableCell>
                     <TableCell className="text-right">
                       {data.canEdit ? (
@@ -240,7 +301,7 @@ export function ReservationDetail({ id }: { id: number }) {
                           value={item.quantity}
                           label={t("inventory.reservations.reserved")}
                           onCommit={(quantity) =>
-                            void saveItem(item.article.id, quantity)
+                            saveItem(item.article.id, quantity)
                           }
                         />
                       ) : (
@@ -253,7 +314,7 @@ export function ReservationDetail({ id }: { id: number }) {
                     {data.status === "OPEN" && (
                       <>
                         <TableCell className="text-right tabular-nums">
-                          {item.stock}
+                          {format.number(item.stock)}
                         </TableCell>
                         <TableCell
                           className={
@@ -262,7 +323,7 @@ export function ReservationDetail({ id }: { id: number }) {
                               : "text-right tabular-nums"
                           }
                         >
-                          {item.available}
+                          {format.number(item.available)}
                         </TableCell>
                       </>
                     )}
@@ -273,7 +334,8 @@ export function ReservationDetail({ id }: { id: number }) {
                           size="icon"
                           aria-label={t("inventory.kits.removeArticle")}
                           title={t("inventory.kits.removeArticle")}
-                          onClick={() => void saveItem(item.article.id, 0)}
+                          loading={removing === item.article.id}
+                          onClick={() => saveItem(item.article.id, 0)}
                         >
                           <IconTrash />
                         </Button>
@@ -316,20 +378,15 @@ export function ReservationDetail({ id }: { id: number }) {
           })}
           confirmLabel={t("inventory.reservations.fulfill")}
           onConfirm={async () => {
-            try {
-              const result = await fulfill.mutateAsync({
-                id,
-                comment: comment.trim() || null,
-              });
-              toast.success(
-                t("inventory.reservations.fulfilled", {
-                  count: result.bookings,
-                }),
-              );
-            } catch (error) {
-              showInventoryError(t, error);
-              throw error;
-            }
+            const result = await fulfill.mutateAsync({
+              id,
+              comment: comment.trim() || null,
+            });
+            toast.success(
+              t("inventory.reservations.fulfilled", {
+                count: result.bookings,
+              }),
+            );
             reload();
             void utils.booking.invalidate();
           }}
@@ -359,12 +416,7 @@ export function ReservationDetail({ id }: { id: number }) {
           description={t("inventory.reservations.cancelDescription")}
           confirmLabel={t("inventory.reservations.cancel")}
           onConfirm={async () => {
-            try {
-              await cancel.mutateAsync({ id });
-            } catch (error) {
-              showInventoryError(t, error);
-              throw error;
-            }
+            await cancel.mutateAsync({ id });
             reload();
           }}
         />
@@ -419,7 +471,8 @@ function AddKit({
       />
       <Button
         variant="outline"
-        disabled={!kitId || addKit.isPending}
+        loading={addKit.isPending}
+        disabled={!kitId}
         onClick={() =>
           addKit
             .mutateAsync({ reservationId, kitId: Number(kitId), quantity })

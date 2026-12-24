@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { PageBody, SiteHeader, SiteTitle } from "~/components/ui/site-header";
 import { HydrateClient } from "~/trpc/server";
@@ -12,7 +13,9 @@ export default async function Page() {
       </SiteHeader>
       <PageBody>
         <HydrateClient>
-          <WarehousesView />
+          <Suspense>
+            <WarehousesView />
+          </Suspense>
         </HydrateClient>
       </PageBody>
     </>

@@ -4,22 +4,32 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFormatter, useTranslations } from "next-intl";
-import { Loader2Icon } from "lucide-react";
 import { IconSend } from "@tabler/icons-react";
 import { z } from "zod";
 import { api, type RouterOutputs } from "~/trpc/react";
-import { Form, FormControl, FormField } from "~/components/ui/form";
+import {
+  Form,
+  FormControl,
+  FormField,
+  VALIDATION_MODE,
+} from "~/components/ui/form";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Switch } from "~/components/ui/switch";
 import { Skeleton } from "~/components/ui/skeleton";
+import { DataView } from "~/components/states/data-view";
+import { FormAlert } from "~/components/forms/form-alert";
+import { describeError } from "~/lib/load-error";
 import { TextField } from "~/components/forms/text-field";
 import { NumberField } from "~/components/forms/number-field";
 import { SelectField } from "~/components/forms/select-field";
 import { PasswordField } from "~/components/forms/password-field";
 import { createZodErrorMap } from "~/components/forms/error-map";
 import { Panel, Section } from "~/app/dashboard/(admin)/overview/section";
-import { showInventoryError } from "~/components/inventory/errors";
+import {
+  inventoryErrorMessage,
+  showInventoryError,
+} from "~/components/inventory/errors";
 import { showToast } from "~/lib/utils";
 import { VARCHAR_MAX } from "~/lib/validators/limits";
 import { useDemo } from "~/context/DemoProvider";
@@ -52,9 +62,29 @@ const schema = z
   });
 
 export function MailSettings() {
-  const { data } = api.mail.get.useQuery();
-  if (!data) return <Skeleton className="h-64 w-full rounded-xl" />;
-  return <LoadedMailSettings data={data} />;
+  const t = useTranslations();
+  const mail = api.mail.get.useQuery();
+  const section = (children: React.ReactNode) => (
+    <Section
+      title={t("admin.mail.title")}
+      description={t("admin.mail.description")}
+    >
+      {children}
+    </Section>
+  );
+  if (!mail.data) {
+    return section(
+      <DataView
+        query={mail}
+        errorTitle={t("errors.load.mail")}
+        errorClassName="bg-card rounded-xl"
+        skeleton={<Skeleton className="h-96 w-full rounded-xl" />}
+      >
+        {() => null}
+      </DataView>,
+    );
+  }
+  return <LoadedMailSettings data={mail.data} />;
 }
 
 function LoadedMailSettings({ data }: { data: MailData }) {
@@ -72,11 +102,12 @@ function LoadedMailSettings({ data }: { data: MailData }) {
     unknown,
     z.output<typeof schema>
   >({
+    ...VALIDATION_MODE,
     resolver: zodResolver(schema, { errorMap }),
     defaultValues: defaults,
   });
   const { control } = form;
-  const { isDirty, isSubmitting } = form.formState;
+  const { isDirty, isSubmitting, errors } = form.formState;
 
   const update = api.mail.update.useMutation();
   const sendTest = api.mail.sendTest.useMutation({
@@ -94,7 +125,9 @@ function LoadedMailSettings({ data }: { data: MailData }) {
       await utils.mail.get.invalidate();
       showToast(t("admin.settings.saved"));
     } catch (error) {
-      showInventoryError(t, error);
+      form.setError("root", {
+        message: inventoryErrorMessage(t, error) ?? describeError(t, error),
+      });
     }
   });
 
@@ -126,6 +159,9 @@ function LoadedMailSettings({ data }: { data: MailData }) {
             }
           }}
         >
+          <div className="empty:hidden">
+            {errors.root && <FormAlert message={errors.root.message} />}
+          </div>
           <Panel className="flex flex-col gap-4">
             <FormField
               control={control}
@@ -207,12 +243,10 @@ function LoadedMailSettings({ data }: { data: MailData }) {
               </Button>
               <Button
                 type="button"
-                disabled={!isDirty || isSubmitting}
+                loading={isSubmitting}
+                disabled={!isDirty}
                 onClick={() => void onSubmit()}
               >
-                {isSubmitting && (
-                  <Loader2Icon className="animate-spin" aria-hidden="true" />
-                )}
                 {t("admin.settings.save")}
               </Button>
             </div>
@@ -238,16 +272,11 @@ function LoadedMailSettings({ data }: { data: MailData }) {
             <Button
               type="button"
               variant="outline"
-              disabled={
-                demo || !testTo.includes("@") || sendTest.isPending || isDirty
-              }
+              loading={sendTest.isPending}
+              disabled={demo || !testTo.includes("@") || isDirty}
               onClick={() => sendTest.mutate({ to: testTo })}
             >
-              {sendTest.isPending ? (
-                <Loader2Icon className="animate-spin" aria-hidden="true" />
-              ) : (
-                <IconSend aria-hidden="true" />
-              )}
+              <IconSend aria-hidden="true" />
               {t("admin.mail.sendTest")}
             </Button>
           </div>

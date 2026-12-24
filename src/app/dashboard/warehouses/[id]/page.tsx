@@ -17,7 +17,7 @@ export default async function WarehousePage({
     api.warehouse.get({ id }).catch(() => null),
   ]);
   if (!warehouse) notFound();
-  void api.warehouse.members.prefetch({ id });
+  await api.warehouse.members.prefetch({ id });
 
   return (
     <>

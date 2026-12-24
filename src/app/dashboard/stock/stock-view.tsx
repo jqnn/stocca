@@ -2,14 +2,22 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
-import { IconDownload, IconStack2 } from "@tabler/icons-react";
+import { useFormatter, useTranslations } from "next-intl";
+import {
+  IconDownload,
+  IconRosetteDiscountCheck,
+  IconStack2,
+} from "@tabler/icons-react";
 import { api } from "~/trpc/react";
 import { PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { EmptyState } from "~/components/ui/empty-state";
-import { ListSkeleton } from "~/components/list-toolbar";
+import { DataView } from "~/components/states/data-view";
+import { TableSkeleton } from "~/components/states/skeletons";
+import { NoResults } from "~/components/states/no-results";
+import { Missing } from "~/components/states/missing";
+import { NoWarehouses } from "~/components/inventory/no-warehouses";
 import {
   Table,
   TableBody,
@@ -28,6 +36,7 @@ type Filter = "all" | "belowMinimum" | "negative";
 
 export function StockView() {
   const t = useTranslations();
+  const format = useFormatter();
   const warehouses = api.warehouse.list.useQuery({});
   const [warehouseId, setWarehouseId] = React.useState<number | null>(null);
   const [search, setSearch] = React.useState("");
@@ -41,7 +50,7 @@ export function StockView() {
     filter,
     ...(query && { search: query }),
   };
-  const { data, status } = api.stock.list.useQuery(input, {
+  const list = api.stock.list.useQuery(input, {
     placeholderData: (previous) => previous,
   });
 
@@ -52,8 +61,38 @@ export function StockView() {
     filter,
   }).toString()}`;
 
-  const columns = data?.warehouses ?? [];
+  // while loading, the columns come from the warehouse filter
+  const columns =
+    list.data?.warehouses ??
+    (warehouses.data ?? []).filter(
+      (warehouse) => warehouseId === null || warehouse.id === warehouseId,
+    );
   const showTotal = columns.length > 1;
+
+  const head = (
+    <TableRow className="hover:bg-transparent">
+      <TableHead>{t("inventory.articles.code")}</TableHead>
+      <TableHead>{t("inventory.articles.name")}</TableHead>
+      <TableHead>{t("inventory.articles.category")}</TableHead>
+      {columns.map((warehouse) => (
+        <TableHead
+          key={warehouse.id}
+          className="max-w-40 truncate text-right"
+          title={warehouse.name}
+        >
+          {warehouse.name}
+        </TableHead>
+      ))}
+      {columns.length === 1 && (
+        <TableHead>{t("inventory.stock.location")}</TableHead>
+      )}
+      {showTotal && (
+        <TableHead className="text-right">
+          {t("inventory.stock.total")}
+        </TableHead>
+      )}
+    </TableRow>
+  );
 
   return (
     <>
@@ -96,94 +135,142 @@ export function StockView() {
         />
       </div>
 
-      {status === "pending" ? (
-        <ListSkeleton />
-      ) : !data || data.rows.length === 0 ? (
-        <EmptyState icon={<IconStack2 />} title={t("inventory.stock.empty")} />
-      ) : (
-        <div className="overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>{t("inventory.articles.code")}</TableHead>
-                <TableHead>{t("inventory.articles.name")}</TableHead>
-                <TableHead>{t("inventory.articles.category")}</TableHead>
-                {columns.map((warehouse) => (
-                  <TableHead key={warehouse.id} className="text-right">
-                    {warehouse.name}
-                  </TableHead>
-                ))}
-                {columns.length === 1 && (
-                  <TableHead>{t("inventory.stock.location")}</TableHead>
-                )}
-                {showTotal && (
-                  <TableHead className="text-right">
-                    {t("inventory.stock.total")}
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="font-mono text-xs">
-                    {row.code}
-                  </TableCell>
-                  <TableCell className="max-w-72 truncate">
-                    <Link
-                      href={`/dashboard/articles/${row.id}`}
-                      className="font-medium hover:underline"
-                    >
-                      {row.name}
-                    </Link>
-                    {!row.active && (
-                      <span className="ml-2">
-                        <StatusPill tone="muted">
-                          {t("inventory.articles.inactive")}
-                        </StatusPill>
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {row.category.name}
-                  </TableCell>
-                  {columns.map((warehouse) => {
-                    const cell = row.stock[warehouse.id];
-                    return (
-                      <TableCell
-                        key={warehouse.id}
-                        className="text-right"
-                        title={cell?.location ?? undefined}
+      <DataView
+        query={list}
+        errorTitle={t("errors.load.stock")}
+        skeleton={
+          <TableSkeleton
+            head={head}
+            cells={[
+              { width: "w-20" },
+              { width: "w-48" },
+              { width: "w-24" },
+              ...columns.map(
+                () => ({ width: "w-10", align: "right" }) as const,
+              ),
+              ...(columns.length === 1 ? [{ width: "w-24" }] : []),
+              ...(showTotal
+                ? [{ width: "w-16", align: "right" } as const]
+                : []),
+            ]}
+          />
+        }
+        isEmpty={(data) => data.rows.length === 0}
+        empty={
+          query || categoryId !== null ? (
+            <NoResults
+              query={query}
+              onClear={() => {
+                setSearch("");
+                setCategoryId(null);
+                setFilter("all");
+              }}
+            />
+          ) : filter !== "all" ? (
+            <EmptyState
+              tone="success"
+              icon={<IconRosetteDiscountCheck />}
+              title={t(
+                filter === "negative"
+                  ? "inventory.stock.noneNegative"
+                  : "inventory.stock.noneBelow",
+              )}
+              description={t(
+                filter === "negative"
+                  ? "inventory.stock.noneNegativeHint"
+                  : "inventory.stock.noneBelowHint",
+              )}
+            />
+          ) : warehouses.data?.length === 0 ? (
+            <NoWarehouses />
+          ) : (
+            <EmptyState
+              icon={<IconStack2 />}
+              title={t("inventory.stock.empty")}
+              description={t("inventory.stock.emptyHint")}
+              action={
+                <Button asChild>
+                  <Link href="/dashboard/articles">
+                    {t("inventory.stock.openArticles")}
+                  </Link>
+                </Button>
+              }
+            />
+          )
+        }
+      >
+        {(data) => (
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>{head}</TableHeader>
+              <TableBody>
+                {data.rows.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="font-mono text-xs">
+                      {row.code}
+                    </TableCell>
+                    <TableCell className="max-w-72 truncate" title={row.name}>
+                      <Link
+                        href={`/dashboard/articles/${row.id}`}
+                        className="font-medium hover:underline"
                       >
-                        <Quantity
-                          value={cell?.quantity ?? 0}
-                          minQuantity={cell?.minQuantity ?? 0}
-                        />
-                        {cell?.minQuantity ? (
-                          <span className="text-muted-foreground text-xs tabular-nums">
-                            {" "}
-                            / {cell.minQuantity}
-                          </span>
-                        ) : null}
+                        {row.name}
+                      </Link>
+                      {!row.active && (
+                        <span className="ml-2">
+                          <StatusPill tone="muted">
+                            {t("inventory.articles.inactive")}
+                          </StatusPill>
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      className="text-muted-foreground max-w-48 truncate"
+                      title={row.category.name}
+                    >
+                      {row.category.name}
+                    </TableCell>
+                    {columns.map((warehouse) => {
+                      const cell = row.stock[warehouse.id];
+                      return (
+                        <TableCell
+                          key={warehouse.id}
+                          className="text-right"
+                          title={cell?.location ?? undefined}
+                        >
+                          <Quantity
+                            value={cell?.quantity ?? 0}
+                            minQuantity={cell?.minQuantity ?? 0}
+                          />
+                          {cell?.minQuantity ? (
+                            <span className="text-muted-foreground text-xs tabular-nums">
+                              {" "}
+                              / {format.number(cell.minQuantity)}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                      );
+                    })}
+                    {columns.length === 1 && (
+                      <TableCell
+                        className="text-muted-foreground max-w-48 truncate"
+                        title={row.stock[columns[0]!.id]?.location ?? undefined}
+                      >
+                        {row.stock[columns[0]!.id]?.location ?? <Missing />}
                       </TableCell>
-                    );
-                  })}
-                  {columns.length === 1 && (
-                    <TableCell className="text-muted-foreground">
-                      {row.stock[columns[0]!.id]?.location}
-                    </TableCell>
-                  )}
-                  {showTotal && (
-                    <TableCell className="text-right">
-                      <Quantity value={row.total} unit={row.unit} />
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+                    )}
+                    {showTotal && (
+                      <TableCell className="text-right">
+                        <Quantity value={row.total} unit={row.unit} />
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </DataView>
     </>
   );
 }

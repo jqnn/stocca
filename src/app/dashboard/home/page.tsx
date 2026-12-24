@@ -8,8 +8,10 @@ export default async function HomePage() {
   const [t, session] = await Promise.all([getTranslations(), auth()]);
   const name = session?.user?.displayName ?? session?.user?.userName ?? "";
 
-  void api.profile.get.prefetch();
-  void api.warehouse.list.prefetch({});
+  await Promise.all([
+    api.profile.get.prefetch(),
+    api.warehouse.list.prefetch({}),
+  ]);
 
   return (
     <>

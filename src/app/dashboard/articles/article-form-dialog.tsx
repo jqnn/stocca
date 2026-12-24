@@ -174,6 +174,11 @@ export function ArticleFormDialog({
               label={t("inventory.articles.category")}
               required
               loading={categories.isPending}
+              onRetry={
+                categories.isError &&
+                !categories.data &&
+                (() => void categories.refetch())
+              }
               placeholder={t("inventory.articles.categoryPlaceholder")}
               options={(categories.data ?? []).map((category) => ({
                 value: String(category.id),
@@ -263,6 +268,11 @@ export function ArticleFormDialog({
                   label={t("inventory.warehouse")}
                   placeholder={t("inventory.articles.noInitialStock")}
                   loading={warehouses.isPending}
+                  onRetry={
+                    warehouses.isError &&
+                    !warehouses.data &&
+                    (() => void warehouses.refetch())
+                  }
                   options={[
                     {
                       value: "0",

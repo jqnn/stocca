@@ -4,8 +4,9 @@ import { type ReactNode } from "react";
 import { auth } from "~/server/auth";
 import { redirect } from "next/navigation";
 import { SidebarInset, SidebarProvider } from "~/components/ui/sidebar";
+import { PageSlot } from "~/components/page-slot";
 import { SidebarComponent } from "~/components/navigation/sidebar/sidebar";
-import { api } from "~/trpc/server";
+import { api, HydrateClient } from "~/trpc/server";
 import { DemoProvider } from "~/context/DemoProvider";
 import { getDemoConfig } from "~/server/demo/config";
 import { inspectDatabaseCached } from "~/server/database/migrations";
@@ -42,8 +43,14 @@ export default async function DashboardLayout({
   }
 
   const demo = getDemoConfig();
-  const databaseNotice =
-    role === "ADMINISTRATOR" ? await databaseNoticeOf() : null;
+  const [databaseNotice] = await Promise.all([
+    role === "ADMINISTRATOR" ? databaseNoticeOf() : null,
+    // Used by the sidebar and by the pages. The sidebar becomes interactive
+    // first; if it had to load them itself, the answer could arrive before
+    // React has taken over the page, which would then not match its HTML.
+    api.profile.get.prefetch(),
+    api.user.getRole.prefetch(),
+  ]);
 
   return (
     <SessionProvider session={session}>
@@ -54,14 +61,18 @@ export default async function DashboardLayout({
             : null
         }
       >
-        <SidebarProvider>
-          <SidebarComponent
-            variant="inset"
-            role={role}
-            databaseNotice={databaseNotice}
-          />
-          <SidebarInset className="@container/main">{children}</SidebarInset>
-        </SidebarProvider>
+        <HydrateClient>
+          <SidebarProvider>
+            <SidebarComponent
+              variant="inset"
+              role={role}
+              databaseNotice={databaseNotice}
+            />
+            <SidebarInset className="@container/main">
+              <PageSlot>{children}</PageSlot>
+            </SidebarInset>
+          </SidebarProvider>
+        </HydrateClient>
       </DemoProvider>
     </SessionProvider>
   );

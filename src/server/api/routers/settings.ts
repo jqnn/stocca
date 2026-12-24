@@ -1,6 +1,8 @@
 import { TRPCError } from "@trpc/server";
+import { z } from "zod";
 import { adminProcedure, createTRPCRouter } from "~/server/api/trpc";
 import { DEMO_LOCKED_SETTING_KEYS, settingsSchema } from "~/lib/settings";
+import { id } from "~/lib/validators";
 import { actorOf, audit } from "~/server/audit";
 import {
   getLastAuditPrune,
@@ -9,6 +11,7 @@ import {
   updateSettings,
 } from "~/server/settings";
 import {
+  getDirectorySyncProgress,
   isDirectorySyncRunning,
   runDirectorySync,
 } from "~/server/directory-sync";
@@ -58,25 +61,30 @@ export const settingsRouter = createTRPCRouter({
     return {
       directories,
       syncRunning: isDirectorySyncRunning(),
+      syncProgress: getDirectorySyncProgress(),
       lastSync,
       lastPrune,
       oldestAuditEntry: oldestAudit?.createdAt ?? null,
     };
   }),
 
-  syncDirectories: adminProcedure.mutation(async ({ ctx }) => {
-    const result = await runDirectorySync(ctx.db, {
-      trigger: "manual",
-      actor: actorOf(ctx),
-    });
-    if (!result) {
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: "A directory sync is already running.",
+  /** Syncs every directory, or only `authMethodId` to retry a failed one. */
+  syncDirectories: adminProcedure
+    .input(z.object({ authMethodId: id }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const result = await runDirectorySync(ctx.db, {
+        trigger: "manual",
+        actor: actorOf(ctx),
+        authMethodId: input?.authMethodId,
       });
-    }
-    return result;
-  }),
+      if (!result) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "A directory sync is already running.",
+        });
+      }
+      return result;
+    }),
 
   /** Applies the audit log retention now instead of waiting for the schedule. */
   pruneAuditLog: adminProcedure.mutation(async ({ ctx }) => {

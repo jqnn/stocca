@@ -173,6 +173,16 @@ export type DirectorySyncMethodResult = {
   error: string | null;
 };
 
+/** How far a running directory sync is. */
+export type DirectorySyncProgress = {
+  /** The directory being synced, counted from 1. */
+  current: number;
+  total: number;
+  description: string;
+  /** Accounts compared so far; null while the directory is being read. */
+  users: { done: number; total: number } | null;
+};
+
 export type DirectorySyncResult = {
   startedAt: string;
   finishedAt: string;

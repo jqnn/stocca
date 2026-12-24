@@ -15,8 +15,10 @@ export default async function OverviewPage() {
   const t = await getTranslations();
 
   // Inputs must match the first requests of the client components.
-  void api.admin.stats.prefetch();
-  void api.admin.auditLog.prefetchInfinite({ limit: AUDIT_PAGE_SIZE });
+  await Promise.all([
+    api.admin.stats.prefetch(),
+    api.admin.auditLog.prefetchInfinite({ limit: AUDIT_PAGE_SIZE }),
+  ]);
 
   return (
     <>

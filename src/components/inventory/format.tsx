@@ -1,7 +1,7 @@
 "use client";
 
 import type { BookingType, Unit } from "@prisma/client";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { cn } from "~/lib/utils";
 
 /** Quantity with its unit; red when negative, amber below the minimum. */
@@ -20,6 +20,7 @@ export function Quantity({
   className?: string;
 }) {
   const t = useTranslations("common.units");
+  const format = useFormatter();
   const below = minQuantity > 0 && value < minQuantity;
   return (
     <span
@@ -33,12 +34,24 @@ export function Quantity({
       )}
     >
       {signed && value > 0 ? "+" : ""}
-      {value}
+      {format.number(value)}
       {unit && (
         <span className="text-muted-foreground ml-1 font-normal">
           {t(unit)}
         </span>
       )}
+    </span>
+  );
+}
+
+/** Big figure of a tile: rounded once it gets long, exact on hover. */
+export function CompactNumber({ value }: { value: number }) {
+  const format = useFormatter();
+  const exact = format.number(value);
+  if (Math.abs(value) < 1_000) return exact;
+  return (
+    <span title={exact}>
+      {format.number(value, { notation: "compact", maximumFractionDigits: 1 })}
     </span>
   );
 }

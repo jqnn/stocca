@@ -13,7 +13,8 @@ import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
 import { EmptyState } from "~/components/ui/empty-state";
 import { FormField } from "~/components/ui/form";
-import { ListSkeleton } from "~/components/list-toolbar";
+import { DataView } from "~/components/states/data-view";
+import { TableSkeleton } from "~/components/states/skeletons";
 import {
   Table,
   TableBody,
@@ -35,7 +36,8 @@ import {
   WEBHOOK_URL_MAX,
   webhookInput,
 } from "~/lib/validators";
-import { showErrorToast, showToast } from "~/lib/utils";
+import { showInventoryError } from "~/components/inventory/errors";
+import { showToast } from "~/lib/utils";
 
 type Webhook = RouterOutputs["webhook"]["list"]["webhooks"][number];
 
@@ -43,15 +45,21 @@ export function WebhooksView() {
   const t = useTranslations();
   const format = useFormatter();
   const utils = api.useUtils();
-  const { data, status } = api.webhook.list.useQuery();
+  const list = api.webhook.list.useQuery();
   const [editing, setEditing] = React.useState<Webhook | "new" | null>(null);
   const [deleting, setDeleting] = React.useState<Webhook | null>(null);
   const [testing, setTesting] = React.useState<number | null>(null);
+  // the sidebar warns about failing webhooks
+  const refresh = () =>
+    Promise.all([
+      utils.webhook.list.invalidate(),
+      utils.admin.attention.invalidate(),
+    ]);
   const test = api.webhook.test.useMutation({
-    onSettled: () => utils.webhook.list.invalidate(),
+    onSettled: refresh,
   });
   const remove = api.webhook.delete.useMutation({
-    onSuccess: () => utils.webhook.list.invalidate(),
+    onSuccess: refresh,
   });
 
   const sendTest = async (hook: Webhook) => {
@@ -63,12 +71,23 @@ export function WebhooksView() {
       } else {
         showToast(t("admin.webhooks.testSent", { status: result.status ?? 0 }));
       }
-    } catch {
-      showErrorToast(t);
+    } catch (error) {
+      showInventoryError(t, error);
     } finally {
       setTesting(null);
     }
   };
+
+  const head = (
+    <TableRow className="hover:bg-transparent">
+      <TableHead>{t("admin.webhooks.name")}</TableHead>
+      <TableHead>{t("admin.webhooks.format")}</TableHead>
+      <TableHead>{t("admin.webhooks.events")}</TableHead>
+      <TableHead>{t("admin.webhooks.warehouse")}</TableHead>
+      <TableHead>{t("admin.webhooks.lastDelivery")}</TableHead>
+      <TableHead />
+    </TableRow>
+  );
 
   return (
     <>
@@ -76,131 +95,159 @@ export function WebhooksView() {
         title={t("common.sidebar.webhooks")}
         description={t("admin.webhooks.description")}
         actions={
-          <Button onClick={() => setEditing("new")} disabled={!data}>
+          <Button onClick={() => setEditing("new")} disabled={!list.data}>
             <IconPlus aria-hidden="true" />
             {t("admin.webhooks.new")}
           </Button>
         }
       />
 
-      {status === "pending" ? (
-        <ListSkeleton />
-      ) : !data || data.webhooks.length === 0 ? (
-        <EmptyState
-          icon={<IconWebhook />}
-          title={t("admin.webhooks.empty")}
-          description={t("admin.webhooks.emptyHint")}
-        />
-      ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>{t("admin.webhooks.name")}</TableHead>
-                <TableHead>{t("admin.webhooks.format")}</TableHead>
-                <TableHead>{t("admin.webhooks.events")}</TableHead>
-                <TableHead>{t("admin.webhooks.warehouse")}</TableHead>
-                <TableHead>{t("admin.webhooks.lastDelivery")}</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.webhooks.map((hook) => (
-                <TableRow key={hook.id}>
-                  <TableCell className="max-w-72">
-                    <div className="flex items-center gap-2 font-medium">
-                      {hook.name}
-                      {!hook.active && (
-                        <StatusPill tone="muted">
-                          {t("admin.webhooks.inactive")}
-                        </StatusPill>
-                      )}
-                    </div>
-                    <div className="text-muted-foreground truncate font-mono text-xs">
-                      {hook.url}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {t(`admin.webhooks.formats.${hook.format}`)}
-                  </TableCell>
-                  <TableCell className="max-w-64 text-xs">
-                    {hook.events
-                      .map((event) =>
-                        t(`admin.webhooks.eventNames.${eventKey(event)}`),
-                      )
-                      .join(", ")}
-                  </TableCell>
-                  <TableCell>
-                    {hook.warehouse?.name ?? t("admin.webhooks.allWarehouses")}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {hook.lastDeliveryAt ? (
-                      <div className="flex flex-col gap-1">
-                        <span className="text-xs">
-                          {format.dateTime(hook.lastDeliveryAt, {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          })}
+      <DataView
+        query={list}
+        errorTitle={t("errors.load.webhooks")}
+        skeleton={
+          <TableSkeleton
+            rows={3}
+            head={head}
+            cells={[
+              { width: "w-32", sub: "w-56" },
+              { width: "w-24" },
+              { width: "w-40" },
+              { width: "w-24" },
+              { width: "w-28", sub: "w-14" },
+              { shape: "button", width: "w-60", align: "right" },
+            ]}
+          />
+        }
+        isEmpty={(data) => data.webhooks.length === 0}
+        empty={
+          <EmptyState
+            icon={<IconWebhook />}
+            title={t("admin.webhooks.empty")}
+            description={t("admin.webhooks.emptyHint")}
+            action={
+              <Button onClick={() => setEditing("new")}>
+                <IconPlus aria-hidden="true" />
+                {t("admin.webhooks.new")}
+              </Button>
+            }
+          />
+        }
+      >
+        {(data) => (
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>{head}</TableHeader>
+              <TableBody>
+                {data.webhooks.map((hook) => (
+                  <TableRow key={hook.id}>
+                    <TableCell className="max-w-72">
+                      <div className="flex items-center gap-2 font-medium">
+                        <span className="truncate" title={hook.name}>
+                          {hook.name}
                         </span>
-                        <span title={hook.lastError ?? undefined}>
-                          {hook.lastError ? (
-                            <StatusPill tone="danger">
-                              {hook.lastStatus
-                                ? `HTTP ${hook.lastStatus}`
-                                : t("admin.webhooks.failed")}
-                            </StatusPill>
-                          ) : (
-                            <StatusPill tone="info">
-                              {`HTTP ${hook.lastStatus ?? ""}`}
-                            </StatusPill>
-                          )}
-                        </span>
+                        {!hook.active && (
+                          <StatusPill tone="muted">
+                            {t("admin.webhooks.inactive")}
+                          </StatusPill>
+                        )}
                       </div>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        {t("admin.webhooks.never")}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={data.demo || testing === hook.id}
-                        title={data.demo ? t("demo.disabled") : undefined}
-                        onClick={() => void sendTest(hook)}
+                      <div
+                        className="text-muted-foreground truncate font-mono text-xs"
+                        title={hook.url}
                       >
-                        {t("admin.webhooks.test")}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setEditing(hook)}
-                      >
-                        {t("common.edit")}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setDeleting(hook)}
-                      >
-                        {t("common.delete")}
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+                        {hook.url}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {t(`admin.webhooks.formats.${hook.format}`)}
+                    </TableCell>
+                    <TableCell className="max-w-64 min-w-40 text-xs whitespace-normal">
+                      {hook.events
+                        .map((event) =>
+                          t(`admin.webhooks.eventNames.${eventKey(event)}`),
+                        )
+                        .join(", ")}
+                    </TableCell>
+                    <TableCell
+                      className="max-w-40 truncate"
+                      title={hook.warehouse?.name}
+                    >
+                      {hook.warehouse?.name ??
+                        t("admin.webhooks.allWarehouses")}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {hook.lastDeliveryAt ? (
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs">
+                            {format.dateTime(hook.lastDeliveryAt, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                          <span title={hook.lastError ?? undefined}>
+                            {hook.lastError ? (
+                              <StatusPill tone="danger">
+                                {hook.lastStatus
+                                  ? `HTTP ${hook.lastStatus}`
+                                  : t("admin.webhooks.failed")}
+                              </StatusPill>
+                            ) : (
+                              <StatusPill tone="info">
+                                {hook.lastStatus
+                                  ? `HTTP ${hook.lastStatus}`
+                                  : t("admin.webhooks.delivered")}
+                              </StatusPill>
+                            )}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {t("admin.webhooks.never")}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          loading={testing === hook.id}
+                          disabled={data.demo}
+                          title={data.demo ? t("demo.disabled") : undefined}
+                          onClick={() => void sendTest(hook)}
+                        >
+                          {t("admin.webhooks.test")}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditing(hook)}
+                        >
+                          {t("common.edit")}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setDeleting(hook)}
+                        >
+                          {t("common.delete")}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </DataView>
 
       {editing && (
         <WebhookFormDialog
           webhook={editing === "new" ? undefined : editing}
           setOpen={(open) => !open && setEditing(null)}
-          onSaved={() => void utils.webhook.list.invalidate()}
+          onSaved={() => void refresh()}
         />
       )}
       {deleting && (
@@ -212,12 +259,7 @@ export function WebhooksView() {
           confirmLabel={t("common.delete")}
           destructive
           onConfirm={async () => {
-            try {
-              await remove.mutateAsync({ id: deleting.id });
-            } catch (error) {
-              showErrorToast(t);
-              throw error;
-            }
+            await remove.mutateAsync({ id: deleting.id });
           }}
         />
       )}
@@ -242,7 +284,8 @@ function WebhookFormDialog({
   onSaved: () => void;
 }) {
   const t = useTranslations();
-  const { data: warehouses } = api.warehouse.list.useQuery({});
+  const warehouseList = api.warehouse.list.useQuery({});
+  const warehouses = warehouseList.data;
   const create = api.webhook.create.useMutation();
   const update = api.webhook.update.useMutation();
 
@@ -327,7 +370,12 @@ function WebhookFormDialog({
             control={control}
             name="warehouse"
             label={t("admin.webhooks.warehouse")}
-            loading={!warehouses}
+            loading={warehouseList.isPending}
+            onRetry={
+              warehouseList.isLoadingError
+                ? () => void warehouseList.refetch()
+                : undefined
+            }
             options={[
               { value: ALL, label: t("admin.webhooks.allWarehouses") },
               ...(warehouses ?? []).map((warehouse) => ({

@@ -12,10 +12,9 @@ import EditUserEmailDialog from "~/app/dashboard/(admin)/users/(dialogs)/edit-us
 import { ConfirmDeleteDialog } from "~/components/dialogs/delete-dialog";
 import { textColumn, dataColumn } from "~/components/table/table";
 import { Button } from "~/components/ui/button";
-import { beautifyRole, cn, showErrorToast, showToast } from "~/lib/utils";
+import { showInventoryError } from "~/components/inventory/errors";
+import { beautifyRole, cn, showToast } from "~/lib/utils";
 import { isEnumValue } from "~/lib/enum";
-import { isDemoRestrictedError } from "~/lib/demo";
-import Spinner from "~/components/ui/spinner";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Select,
@@ -46,19 +45,19 @@ export default function UsersTable({
   const [deactivateId, setDeactivateId] = React.useState<number | null>(null);
   const [editId, setEditId] = React.useState<number | null>(null);
 
-  const { data, status } = api.user.findAll.useQuery();
+  const users = api.user.findAll.useQuery();
 
   const { mutate: updateRole } = api.user.updateRole.useMutation({
-    onMutate: (variables) => {
-      showToast(
-        t("user.update.role.loading.title"),
-        t("user.update.role.loading.message"),
-      );
+    // shown right away, taken back if it fails
+    onMutate: async (variables) => {
+      await utils.user.findAll.cancel();
+      const previous = utils.user.findAll.getData();
       utils.user.findAll.setData(undefined, (old) =>
         old?.map((user) =>
           user.id === variables.id ? { ...user, role: variables.role } : user,
         ),
       );
+      return { previous };
     },
     onSuccess: () => {
       showToast(
@@ -66,11 +65,11 @@ export default function UsersTable({
         t("user.update.role.success.message"),
       );
     },
-    onError: (error) => {
-      showErrorToast(
-        t,
-        isDemoRestrictedError(error) ? "demo.restricted" : undefined,
-      );
+    onError: (error, _variables, context) => {
+      if (context?.previous) {
+        utils.user.findAll.setData(undefined, context.previous);
+      }
+      showInventoryError(t, error);
       void utils.user.findAll.invalidate();
     },
   });
@@ -103,10 +102,7 @@ export default function UsersTable({
             );
           },
           onError: (error) => {
-            showErrorToast(
-              t,
-              isDemoRestrictedError(error) ? "demo.restricted" : undefined,
-            );
+            showInventoryError(t, error);
           },
         },
       );
@@ -244,15 +240,21 @@ export default function UsersTable({
     ],
   );
 
-  if (status !== "success") {
-    return <Spinner />;
-  }
-
-  const editUser = data.find((user) => user.id === editId);
+  const editUser = users.data?.find((user) => user.id === editId);
 
   return (
     <DataTable
-      data={data}
+      query={users}
+      errorTitle={t("errors.load.users")}
+      skeleton={[
+        { width: "w-20" },
+        { width: "w-32" },
+        { width: "w-44" },
+        { shape: "button", width: "w-40" },
+        { shape: "pill", width: "w-16" },
+        { width: "w-28" },
+        { shape: "icon", width: "w-19", align: "right" },
+      ]}
       columns={columns}
       title={t("common.sidebar.users")}
       description={t("user.admin.users")}

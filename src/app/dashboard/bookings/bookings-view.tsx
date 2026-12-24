@@ -1,13 +1,16 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { IconDownload } from "@tabler/icons-react";
+import { IconDownload, IconHistory } from "@tabler/icons-react";
 import { BookingType } from "@prisma/client";
 import { api } from "~/trpc/react";
 import { useSession } from "~/context/SessionProvider";
 import { PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
+import { EmptyState } from "~/components/ui/empty-state";
+import { NoResults } from "~/components/states/no-results";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
@@ -133,7 +136,37 @@ export function BookingsView() {
         </Label>
       </div>
 
-      <JournalList filter={filter} />
+      <JournalList
+        filter={filter}
+        empty={
+          Object.values(filter).some((value) => value !== null) ? (
+            <NoResults
+              query={debouncedSearch}
+              onClear={() => {
+                setWarehouseId(null);
+                setType(null);
+                setFrom("");
+                setTo("");
+                setMine(false);
+                setSearch("");
+              }}
+            />
+          ) : (
+            <EmptyState
+              icon={<IconHistory />}
+              title={t("inventory.journal.empty")}
+              description={t("inventory.journal.emptyHint")}
+              action={
+                <Button asChild>
+                  <Link href="/dashboard/scan">
+                    {t("inventory.journal.openScan")}
+                  </Link>
+                </Button>
+              }
+            />
+          )
+        }
+      />
     </>
   );
 }

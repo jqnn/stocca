@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Loader2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   AlertDialog,
@@ -13,6 +12,9 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
+import { FormAlert } from "~/components/forms/form-alert";
+import { inventoryErrorMessage } from "~/components/inventory/errors";
+import { describeError } from "~/lib/load-error";
 
 /** Confirmation for an action; stays open while `onConfirm` runs. */
 export function ConfirmDialog({
@@ -31,12 +33,16 @@ export function ConfirmDialog({
   description?: React.ReactNode;
   confirmLabel: string;
   destructive?: boolean;
-  /** Resolve to close the dialog; throw to keep it open. */
+  /**
+   * Resolve to close the dialog. If it throws, the dialog stays open, says
+   * why and lets the user try again.
+   */
   onConfirm: () => Promise<void>;
   children?: React.ReactNode;
 }) {
   const t = useTranslations();
   const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   return (
     <AlertDialog
@@ -52,6 +58,7 @@ export function ConfirmDialog({
             <AlertDialogDescription>{description}</AlertDialogDescription>
           )}
         </AlertDialogHeader>
+        <FormAlert message={error} />
         {children}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>
@@ -59,18 +66,21 @@ export function ConfirmDialog({
           </AlertDialogCancel>
           <Button
             variant={destructive ? "destructive" : "default"}
-            disabled={busy}
+            loading={busy}
             onClick={() => {
               setBusy(true);
+              setError(null);
               onConfirm()
                 .then(() => setOpen(false))
-                .catch(() => undefined)
+                .catch((reason: unknown) =>
+                  setError(
+                    inventoryErrorMessage(t, reason) ??
+                      describeError(t, reason),
+                  ),
+                )
                 .finally(() => setBusy(false));
             }}
           >
-            {busy && (
-              <Loader2Icon className="animate-spin" aria-hidden="true" />
-            )}
             {confirmLabel}
           </Button>
         </AlertDialogFooter>

@@ -79,6 +79,40 @@ export function PageBody({
   );
 }
 
+/** The way back from a detail page to its list. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mb-3 -ml-1 inline-flex w-fit items-center gap-0.5 rounded-sm pr-1 text-sm transition-colors outline-none focus-visible:ring-[3px]"
+    >
+      <IconChevronLeft className="size-4" aria-hidden="true" />
+      {label}
+    </Link>
+  );
+}
+
+/**
+ * Name of an entry as page title, with its status next to it. Long names,
+ * even without spaces, take two lines at most and are cut after that.
+ */
+export function EntityTitle({
+  name,
+  children,
+}: {
+  name: string;
+  children?: ReactNode;
+}) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="line-clamp-2 min-w-0 wrap-anywhere" title={name}>
+        {name}
+      </span>
+      {children}
+    </span>
+  );
+}
+
 /** Heading block of a page: optional back link, title, description, actions. */
 export function PageHeader({
   title,
@@ -97,28 +131,20 @@ export function PageHeader({
 }) {
   return (
     <div className={cn("flex w-full flex-col pb-6", className)}>
-      {back && (
-        <Link
-          href={back.href}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mb-3 -ml-1 inline-flex w-fit items-center gap-0.5 rounded-sm pr-1 text-sm transition-colors outline-none focus-visible:ring-[3px]"
-        >
-          <IconChevronLeft className="size-4" aria-hidden="true" />
-          {back.label}
-        </Link>
-      )}
+      {back && <BackLink {...back} />}
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-64">
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-balance break-words">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-balance wrap-anywhere">
             {title}
           </h1>
           {description && (
-            <div className="text-muted-foreground mt-1.5 max-w-prose text-sm text-pretty">
+            <div className="text-muted-foreground mt-1.5 max-w-prose text-sm text-pretty wrap-anywhere">
               {description}
             </div>
           )}
         </div>
         {actions && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
             {actions}
           </div>
         )}

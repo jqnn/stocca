@@ -14,15 +14,14 @@ import { api, type RouterOutputs } from "~/trpc/react";
 import { PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty-state";
-import { ListSkeleton } from "~/components/list-toolbar";
+import { DataView } from "~/components/states/data-view";
+import { RowsSkeleton } from "~/components/states/skeletons";
 import { FormDialog, FormSubmitError } from "~/components/forms/form-dialog";
 import { TextField } from "~/components/forms/text-field";
 import { nameSchema } from "~/components/forms/schemas";
 import { ConfirmDialog } from "~/components/inventory/confirm-dialog";
-import {
-  inventoryErrorMessage,
-  showInventoryError,
-} from "~/components/inventory/errors";
+import { inventoryErrorMessage } from "~/components/inventory/errors";
+import { cn } from "~/lib/utils";
 import { NAME_MAX } from "~/lib/validators/limits";
 
 type Category = RouterOutputs["category"]["list"][number];
@@ -31,7 +30,7 @@ export function CategoriesView() {
   const t = useTranslations();
   const utils = api.useUtils();
   const { data: role } = api.user.getRole.useQuery();
-  const { data, status } = api.category.list.useQuery();
+  const list = api.category.list.useQuery();
   const create = api.category.create.useMutation();
   const update = api.category.update.useMutation();
   const remove = api.category.delete.useMutation();
@@ -55,60 +54,86 @@ export function CategoriesView() {
         }
       />
 
-      {status === "pending" ? (
-        <ListSkeleton />
-      ) : !data || data.length === 0 ? (
-        <EmptyState
-          icon={<IconCategory />}
-          title={t("inventory.categories.empty")}
-          description={t("inventory.categories.emptyHint")}
-        />
-      ) : (
-        <ul className="divide-y rounded-lg border">
-          {data.map((category) => (
-            <li
-              key={category.id}
-              className="flex items-center gap-3 px-4 py-2.5"
-            >
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {category.name}
-              </span>
-              <span className="text-muted-foreground text-sm tabular-nums">
-                {t("inventory.categories.articles", {
-                  count: category.articles,
-                })}
-              </span>
-              {canEdit && (
-                <div className="flex gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("common.edit")}
-                    title={t("common.edit")}
-                    onClick={() => setEditing(category)}
-                  >
-                    <IconEdit />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("common.delete")}
-                    title={
-                      category.articles > 0
-                        ? t("inventory.errors.CATEGORY_IN_USE")
-                        : t("common.delete")
-                    }
-                    disabled={category.articles > 0}
-                    onClick={() => setDeleting(category)}
-                  >
-                    <IconTrash />
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <DataView
+        query={list}
+        errorTitle={t("errors.load.categories")}
+        skeleton={
+          <RowsSkeleton
+            rowClassName={cn("px-4 py-2.5", canEdit && "h-14")}
+            trailing={canEdit ? "w-36" : "w-16"}
+          />
+        }
+        isEmpty={(rows) => rows.length === 0}
+        empty={
+          <EmptyState
+            icon={<IconCategory />}
+            title={t("inventory.categories.empty")}
+            description={t(
+              canEdit
+                ? "inventory.categories.emptyHint"
+                : "inventory.categories.emptyAsk",
+            )}
+            action={
+              canEdit && (
+                <Button onClick={() => setEditing("new")}>
+                  <IconPlus aria-hidden="true" />
+                  {t("inventory.categories.new")}
+                </Button>
+              )
+            }
+          />
+        }
+      >
+        {(data) => (
+          <ul className="divide-y rounded-lg border">
+            {data.map((category) => (
+              <li
+                key={category.id}
+                className="flex items-center gap-3 px-4 py-2.5"
+              >
+                <span
+                  className="min-w-0 flex-1 truncate font-medium"
+                  title={category.name}
+                >
+                  {category.name}
+                </span>
+                <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
+                  {t("inventory.categories.articles", {
+                    count: category.articles,
+                  })}
+                </span>
+                {canEdit && (
+                  <div className="flex gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t("common.edit")}
+                      title={t("common.edit")}
+                      onClick={() => setEditing(category)}
+                    >
+                      <IconEdit />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t("common.delete")}
+                      title={
+                        category.articles > 0
+                          ? t("inventory.errors.CATEGORY_IN_USE")
+                          : t("common.delete")
+                      }
+                      disabled={category.articles > 0}
+                      onClick={() => setDeleting(category)}
+                    >
+                      <IconTrash />
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataView>
 
       {editing && (
         <FormDialog
@@ -155,12 +180,7 @@ export function CategoriesView() {
           confirmLabel={t("common.delete")}
           destructive
           onConfirm={async () => {
-            try {
-              await remove.mutateAsync({ id: deleting.id });
-            } catch (error) {
-              showInventoryError(t, error);
-              throw error;
-            }
+            await remove.mutateAsync({ id: deleting.id });
             await utils.category.list.invalidate();
           }}
         />

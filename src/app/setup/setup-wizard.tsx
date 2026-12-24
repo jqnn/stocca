@@ -6,11 +6,10 @@ import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2Icon } from "lucide-react";
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
 import { authClient } from "~/lib/auth-client";
 import { Button } from "~/components/ui/button";
-import { Form } from "~/components/ui/form";
+import { Form, VALIDATION_MODE } from "~/components/ui/form";
 import { TextField } from "~/components/forms/text-field";
 import { PasswordField } from "~/components/forms/password-field";
 import { createZodErrorMap } from "~/components/forms/error-map";
@@ -165,14 +164,10 @@ function RetryButton({
         type="button"
         variant={variant}
         className="self-start"
-        disabled={pending}
+        loading={pending}
         onClick={() => void run()}
       >
-        {pending ? (
-          <Loader2Icon className="animate-spin" aria-hidden="true" />
-        ) : (
-          <IconRefresh aria-hidden="true" />
-        )}
+        <IconRefresh aria-hidden="true" />
         {label ?? t("retry")}
       </Button>
     </>
@@ -285,6 +280,7 @@ function AdminStep() {
     unknown,
     z.output<typeof schema>
   >({
+    ...VALIDATION_MODE,
     resolver: zodResolver(schema, { errorMap }),
     defaultValues: {
       userName: "admin",
@@ -336,6 +332,7 @@ function AdminStep() {
           title={t("setup.admin.title")}
           description={t("setup.admin.description")}
         />
+        <FailureMessage failure={failure} />
 
         <div className="grid items-start gap-4 sm:grid-cols-2">
           <TextField
@@ -379,10 +376,7 @@ function AdminStep() {
           />
         </div>
 
-        <FailureMessage failure={failure} />
-
-        <Button type="submit" size="lg" className="self-start" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" aria-hidden="true" />}
+        <Button type="submit" size="lg" className="self-start" loading={busy}>
           {t("setup.admin.submit")}
         </Button>
       </form>

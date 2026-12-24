@@ -13,6 +13,8 @@ import {
   useFormState,
 } from "react-hook-form";
 
+import { IconAlertCircle } from "@tabler/icons-react";
+
 import { cn } from "~/lib/utils";
 import { Label } from "~/components/ui/label";
 
@@ -34,14 +36,47 @@ const FormField = <
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
   TTransformedValues = TFieldValues,
 >({
+  render,
   ...props
 }: ControllerProps<TFieldValues, TName, TTransformedValues>) => {
+  // Not `isDirty`: a field that was typed in and emptied again has its
+  // initial value, but leaving it empty is a mistake now.
+  const edited = React.useRef(false);
   return (
     <FormFieldContext.Provider value={{ name: props.name }}>
-      <Controller {...props} />
+      <Controller
+        {...props}
+        render={(state) =>
+          render({
+            ...state,
+            field: {
+              ...state.field,
+              onChange: (...event: unknown[]) => {
+                edited.current = true;
+                state.field.onChange(...event);
+              },
+              // Just passing through an untouched field is not a mistake yet;
+              // submitting still checks every field.
+              onBlur: () => {
+                if (edited.current) state.field.onBlur();
+              },
+            },
+          })
+        }
+      />
     </FormFieldContext.Provider>
   );
 };
+
+/**
+ * When forms validate: not while typing, but on leaving a field; an error
+ * that is shown disappears with the keystroke that fixes it. Pass it to every
+ * `useForm`.
+ */
+const VALIDATION_MODE = {
+  mode: "onTouched",
+  reValidateMode: "onChange",
+} as const;
 
 const useFormField = () => {
   const fieldContext = React.useContext(FormFieldContext);
@@ -149,10 +184,15 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="form-message"
       id={formMessageId}
-      className={cn("text-destructive text-sm", className)}
+      className={cn("text-destructive flex gap-1.5 text-sm", className)}
       {...props}
     >
-      {body}
+      {/* the red alone does not reach everyone */}
+      <IconAlertCircle
+        className="mt-[0.15em] size-[1.1em] shrink-0"
+        aria-hidden="true"
+      />
+      <span className="min-w-0">{body}</span>
     </p>
   );
 }
@@ -166,4 +206,5 @@ export {
   FormDescription,
   FormMessage,
   FormField,
+  VALIDATION_MODE,
 };

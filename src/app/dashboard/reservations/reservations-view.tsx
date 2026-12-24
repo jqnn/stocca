@@ -13,7 +13,10 @@ import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
 import { EmptyState } from "~/components/ui/empty-state";
-import { ListSkeleton } from "~/components/list-toolbar";
+import { DataView } from "~/components/states/data-view";
+import { TableSkeleton } from "~/components/states/skeletons";
+import { Missing } from "~/components/states/missing";
+import { NoWarehouses } from "~/components/inventory/no-warehouses";
 import {
   Table,
   TableBody,
@@ -84,18 +87,36 @@ export function ReservationsView() {
   const t = useTranslations();
   const format = useFormatter();
   const router = useRouter();
-  const { warehouses, active } = useActiveWarehouse();
+  const { warehouses, active, boxQuery, none } = useActiveWarehouse();
   const [chosen, setChosen] = React.useState<number | null>(null);
   const [all, setAll] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
   const warehouseId = chosen ?? active?.id ?? null;
 
-  const { data, status } = api.reservation.list.useQuery(
+  const list = api.reservation.list.useQuery(
     { warehouseId: warehouseId ?? 0, status: all ? "all" : "open" },
-    { enabled: warehouseId !== null },
+    {
+      enabled: warehouseId !== null,
+      placeholderData: (previous) => previous,
+    },
   );
   const canCreate =
-    data !== undefined && hasWarehouseRole(data.role, WarehouseRole.STAFF);
+    list.data !== undefined &&
+    !list.isPlaceholderData &&
+    hasWarehouseRole(list.data.role, WarehouseRole.STAFF);
+
+  const head = (
+    <TableRow className="hover:bg-transparent">
+      <TableHead>{t("inventory.reservations.title")}</TableHead>
+      <TableHead>{t("inventory.journal.recipient")}</TableHead>
+      <TableHead>{t("inventory.journal.ticketColumn")}</TableHead>
+      <TableHead>{t("inventory.reservations.dueDate")}</TableHead>
+      <TableHead className="text-right">
+        {t("inventory.reservations.pieces")}
+      </TableHead>
+      <TableHead>{t("common.state")}</TableHead>
+    </TableRow>
+  );
 
   return (
     <>
@@ -125,75 +146,114 @@ export function ReservationsView() {
         </Label>
       </div>
 
-      {warehouseId === null || status === "pending" ? (
-        <ListSkeleton />
-      ) : !data || data.rows.length === 0 ? (
-        <EmptyState
-          icon={<IconCalendarEvent />}
-          title={t("inventory.reservations.empty")}
-          description={t("inventory.reservations.emptyHint")}
-        />
+      {none ? (
+        <NoWarehouses />
       ) : (
-        <div className="overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>{t("inventory.reservations.title")}</TableHead>
-                <TableHead>{t("inventory.journal.recipient")}</TableHead>
-                <TableHead>{t("inventory.journal.ticketColumn")}</TableHead>
-                <TableHead>{t("inventory.reservations.dueDate")}</TableHead>
-                <TableHead className="text-right">
-                  {t("inventory.reservations.pieces")}
-                </TableHead>
-                <TableHead>{t("common.state")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.rows.map((row) => {
-                const overdue = row.status === "OPEN" && isOverdue(row.dueDate);
-                return (
-                  <TableRow key={row.id}>
-                    <TableCell className="max-w-72 truncate">
-                      <Link
-                        href={`/dashboard/reservations/${row.id}`}
-                        className="font-medium hover:underline"
-                      >
-                        {row.title}
-                      </Link>
-                      <div className="text-muted-foreground text-xs">
-                        {row.createdBy?.displayName ?? row.createdBy?.userName}
-                      </div>
-                    </TableCell>
-                    <TableCell>{recipientLabel(row)}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {row.ticket}
-                    </TableCell>
-                    <TableCell
-                      className={
-                        overdue ? "text-destructive font-medium" : undefined
-                      }
-                    >
-                      {row.dueDate &&
-                        format.dateTime(row.dueDate, {
-                          dateStyle: "medium",
-                          timeZone: "UTC",
-                        })}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {t("inventory.reservations.piecesCount", {
-                        pieces: row.pieces,
-                        articles: row._count.items,
-                      })}
-                    </TableCell>
-                    <TableCell>
-                      <ReservationStatusPill status={row.status} />
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <DataView
+          query={boxQuery(list, warehouseId)}
+          errorTitle={t("errors.load.reservations")}
+          skeleton={
+            <TableSkeleton
+              head={head}
+              cells={[
+                { width: "w-48", sub: "w-24" },
+                { width: "w-28" },
+                { width: "w-16" },
+                { width: "w-20" },
+                { width: "w-24", align: "right" },
+                { shape: "pill", width: "w-16" },
+              ]}
+            />
+          }
+          isEmpty={(data) => data.rows.length === 0}
+          empty={
+            <EmptyState
+              icon={<IconCalendarEvent />}
+              title={t(
+                all
+                  ? "inventory.reservations.emptyAll"
+                  : "inventory.reservations.empty",
+              )}
+              description={t("inventory.reservations.emptyHint")}
+              action={
+                canCreate && (
+                  <Button onClick={() => setCreateOpen(true)}>
+                    <IconPlus aria-hidden="true" />
+                    {t("inventory.reservations.new")}
+                  </Button>
+                )
+              }
+            />
+          }
+        >
+          {(data) => (
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader>{head}</TableHeader>
+                <TableBody>
+                  {data.rows.map((row) => {
+                    const overdue =
+                      row.status === "OPEN" && isOverdue(row.dueDate);
+                    return (
+                      <TableRow key={row.id}>
+                        <TableCell
+                          className="max-w-72 truncate"
+                          title={row.title}
+                        >
+                          <Link
+                            href={`/dashboard/reservations/${row.id}`}
+                            className="font-medium hover:underline"
+                          >
+                            {row.title}
+                          </Link>
+                          <div className="text-muted-foreground truncate text-xs">
+                            {row.createdBy?.displayName ??
+                              row.createdBy?.userName}
+                          </div>
+                        </TableCell>
+                        <TableCell
+                          className="max-w-48 truncate"
+                          title={recipientLabel(row) ?? undefined}
+                        >
+                          {recipientLabel(row) ?? <Missing />}
+                        </TableCell>
+                        <TableCell
+                          className="max-w-40 truncate font-mono text-xs"
+                          title={row.ticket ?? undefined}
+                        >
+                          {row.ticket ?? <Missing />}
+                        </TableCell>
+                        <TableCell
+                          className={
+                            overdue ? "text-destructive font-medium" : undefined
+                          }
+                        >
+                          {row.dueDate ? (
+                            format.dateTime(row.dueDate, {
+                              dateStyle: "medium",
+                              timeZone: "UTC",
+                            })
+                          ) : (
+                            <Missing />
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {t("inventory.reservations.piecesCount", {
+                            pieces: row.pieces,
+                            articles: row._count.items,
+                          })}
+                        </TableCell>
+                        <TableCell>
+                          <ReservationStatusPill status={row.status} />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </DataView>
       )}
 
       {createOpen && warehouseId && (
