@@ -41,12 +41,11 @@ export function ArticlePicker({
   const query = useDebounced(search.trim());
 
   const tErrors = useTranslations("errors");
-  const list = api.article.list.useQuery(
-    { search: query },
+  const list = api.article.page.useQuery(
+    { search: query, limit: MAX_RESULTS },
     { enabled: query.length >= 2, placeholderData: (previous) => previous },
   );
-  const results =
-    query.length >= 2 ? (list.data ?? []).slice(0, MAX_RESULTS) : [];
+  const results = query.length >= 2 ? (list.data?.rows ?? []) : [];
   const expanded = open && results.length > 0;
 
   // says why there are no suggestions instead of just showing none
@@ -55,7 +54,7 @@ export function ArticlePicker({
       ? null
       : list.error
         ? tErrors("load.articles")
-        : list.data?.length === 0 && !list.isPlaceholderData
+        : list.data?.rows.length === 0 && !list.isPlaceholderData
           ? t("empty", { query })
           : null;
 

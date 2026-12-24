@@ -234,7 +234,10 @@ model Booking {
   @@index([userId, createdAt])
   @@index([transferId])
   @@index([createdAt])
+  @@index([type, createdAt])
   @@index([recipientUserId, createdAt])
+  /// Recipient suggestions read the distinct names from this index alone.
+  @@index([recipientName])
   @@index([ticket])
   @@index([stocktakeId])
   @@index([kitId])

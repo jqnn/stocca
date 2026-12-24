@@ -10,9 +10,14 @@ import {
   markOrderedInput,
   reorderListInput,
   stockListInput,
+  stockPageInput,
   updateStockSettingsInput,
 } from "~/lib/validators";
-import { loadStockList, loadReorderList } from "~/server/stock-queries";
+import {
+  loadReorderList,
+  loadStockList,
+  loadStockPage,
+} from "~/server/stock-queries";
 
 export const stockRouter = createTRPCRouter({
   /**
@@ -26,6 +31,16 @@ export const stockRouter = createTRPCRouter({
         await assertWarehouseRole(ctx, input.warehouseId, WarehouseRole.READER);
       }
       return loadStockList(ctx.db, input);
+    }),
+
+  /** The stock list page by page, for the website. */
+  page: protectedProcedure
+    .input(stockPageInput)
+    .query(async ({ ctx, input }) => {
+      if (input.warehouseId) {
+        await assertWarehouseRole(ctx, input.warehouseId, WarehouseRole.READER);
+      }
+      return loadStockPage(ctx.db, input);
     }),
 
   /** Articles below their minimum in the warehouse, ordered ones included. */

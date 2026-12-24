@@ -77,11 +77,32 @@ export const stocktakeRouter = createTRPCRouter({
         include: {
           createdBy: { select: publicUserSelect },
           closedBy: { select: publicUserSelect },
-          _count: { select: { items: true, bookings: true } },
+          _count: { select: { items: true } },
         },
       });
-      return { role, rows };
+      // not via `_count`: Prisma would count the bookings of all stocktakes
+      const bookings = await ctx.db.booking.groupBy({
+        by: ["stocktakeId"],
+        where: { stocktakeId: { in: rows.map((row) => row.id) } },
+        _count: { _all: true },
+      });
+      const bookingsOf = new Map(
+        bookings.map((row) => [row.stocktakeId, row._count._all]),
+      );
+      return {
+        role,
+        rows: rows.map((row) => ({
+          ...row,
+          _count: { ...row._count, bookings: bookingsOf.get(row.id) ?? 0 },
+        })),
+      };
     }),
+
+  /** For the page's "not found" check, without loading every count. */
+  exists: protectedProcedure.input(idInput).query(async ({ ctx, input }) => {
+    const found = await ctx.db.stocktake.count({ where: { id: input.id } });
+    return found > 0;
+  }),
 
   /**
    * The stocktake with its counts, the current stock of each counted
@@ -105,7 +126,7 @@ export const stocktakeRouter = createTRPCRouter({
         article: { select: articleSelect },
       },
     });
-    const countedIds = items.map((item) => item.article.id);
+    const countedIds = new Set(items.map((item) => item.article.id));
     const stocks = await ctx.db.stock.findMany({
       where: { warehouseId: stocktake.warehouseId },
       select: {
@@ -121,7 +142,7 @@ export const stocktakeRouter = createTRPCRouter({
         ? stocks
             .filter(
               (stock) =>
-                stock.quantity !== 0 && !countedIds.includes(stock.articleId),
+                stock.quantity !== 0 && !countedIds.has(stock.articleId),
             )
             .map((stock) => ({
               article: stock.article,

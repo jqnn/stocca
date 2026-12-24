@@ -12,11 +12,11 @@ export default async function StocktakePage({
 }) {
   const id = parseRouteId((await params).id);
   if (!id) notFound();
-  const [t, stocktake] = await Promise.all([
+  const [t, exists] = await Promise.all([
     getTranslations(),
-    api.stocktake.get({ id }).catch(() => null),
+    api.stocktake.exists({ id }).catch(() => false),
   ]);
-  if (!stocktake) notFound();
+  if (!exists) notFound();
 
   return (
     <>

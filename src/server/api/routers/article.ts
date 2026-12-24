@@ -1,6 +1,7 @@
 import { type Prisma, WarehouseRole } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
+import type { z } from "zod";
 import {
   assertWarehouseRole,
   createTRPCRouter,
@@ -9,11 +10,13 @@ import {
   protectedProcedure,
   publicUserSelect,
   roleIn,
+  type TRPCContext,
 } from "~/server/api/trpc";
 import {
   articleByCodeInput,
   articleIdsInput,
   articleListInput,
+  articlePageInput,
   createArticleInput,
   idInput,
   setArticleActiveInput,
@@ -53,7 +56,64 @@ function searchWhere(search: string | undefined): Prisma.ArticleWhereInput {
   };
 }
 
-export { articleListSelect, searchWhere };
+/** Order of article lists; `articlesAfter` continues in it. */
+const BY_NAME = [
+  { name: "asc" },
+  { id: "asc" },
+] satisfies Prisma.ArticleOrderByWithRelationInput[];
+
+/** Articles after the one with the id `cursor`, in the order `BY_NAME`. */
+async function articlesAfter(
+  db: Pick<TRPCContext["db"], "article">,
+  cursor: number | null | undefined,
+): Promise<Prisma.ArticleWhereInput> {
+  if (!cursor) return {};
+  const last = await db.article.findUnique({
+    where: { id: cursor },
+    select: { name: true },
+  });
+  if (!last) return { id: { gt: cursor } };
+  return {
+    // the first condition is redundant, but lets the index find the start
+    name: { gte: last.name },
+    OR: [{ name: { gt: last.name } }, { id: { gt: cursor } }],
+  };
+}
+
+function listWhere(
+  input: z.output<typeof articleListInput>,
+): Prisma.ArticleWhereInput {
+  return {
+    ...searchWhere(input.search),
+    ...(input.categoryId && { categoryId: input.categoryId }),
+    ...(!input.includeInactive && { active: true }),
+    ...(input.unprintedOnly && { labelPrinted: false }),
+  };
+}
+
+/** Adds each article's stock over all (not archived) warehouses. */
+async function withTotals<T extends { id: number }>(
+  db: Pick<TRPCContext["db"], "stock">,
+  articles: T[],
+) {
+  const totals = await db.stock.groupBy({
+    by: ["articleId"],
+    where: {
+      articleId: { in: articles.map((article) => article.id) },
+      warehouse: { archived: false },
+    },
+    _sum: { quantity: true },
+  });
+  const totalByArticle = new Map(
+    totals.map((row) => [row.articleId, row._sum.quantity ?? 0]),
+  );
+  return articles.map((article) => ({
+    ...article,
+    total: totalByArticle.get(article.id) ?? 0,
+  }));
+}
+
+export { articleListSelect, articlesAfter, BY_NAME, searchWhere };
 
 const EDITABLE_FIELDS = [
   "name",
@@ -68,34 +128,48 @@ const EDITABLE_FIELDS = [
 ] as const;
 
 export const articleRouter = createTRPCRouter({
+  /** The whole catalog at once, for the REST API. */
   list: protectedProcedure
     .input(articleListInput)
     .query(async ({ ctx, input }) => {
       const articles = await ctx.db.article.findMany({
-        where: {
-          ...searchWhere(input.search),
-          ...(input.categoryId && { categoryId: input.categoryId }),
-          ...(!input.includeInactive && { active: true }),
-          ...(input.unprintedOnly && { labelPrinted: false }),
-        },
-        orderBy: { name: "asc" },
+        where: listWhere(input),
+        orderBy: BY_NAME,
         select: articleListSelect,
       });
-      const totals = await ctx.db.stock.groupBy({
-        by: ["articleId"],
+      return withTotals(ctx.db, articles);
+    }),
+
+  /** The catalog page by page, for the website. */
+  page: protectedProcedure
+    .input(articlePageInput)
+    .query(async ({ ctx, input }) => {
+      const articles = await ctx.db.article.findMany({
         where: {
-          articleId: { in: articles.map((article) => article.id) },
-          warehouse: { archived: false },
+          AND: [listWhere(input), await articlesAfter(ctx.db, input.cursor)],
         },
-        _sum: { quantity: true },
+        orderBy: BY_NAME,
+        take: input.limit + 1,
+        select: articleListSelect,
       });
-      const totalByArticle = new Map(
-        totals.map((row) => [row.articleId, row._sum.quantity ?? 0]),
-      );
-      return articles.map((article) => ({
-        ...article,
-        total: totalByArticle.get(article.id) ?? 0,
-      }));
+      const rows = articles.slice(0, input.limit);
+      return {
+        rows: await withTotals(ctx.db, rows),
+        nextCursor:
+          articles.length > input.limit ? (rows.at(-1)?.id ?? null) : null,
+      };
+    }),
+
+  /** Ids of every article the filter matches, to select them all. */
+  ids: protectedProcedure
+    .input(articleListInput)
+    .query(async ({ ctx, input }) => {
+      const articles = await ctx.db.article.findMany({
+        where: listWhere(input),
+        orderBy: BY_NAME,
+        select: { id: true },
+      });
+      return articles.map((article) => article.id);
     }),
 
   /** The article with its stock in every (not archived) warehouse. */

@@ -1,7 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import { db } from "~/server/db";
 import { badRequest, getRouteUser, unauthorized } from "~/server/route-auth";
-import { journalSelect, journalWhere } from "~/server/api/routers/booking";
+import {
+  journalOrder,
+  journalSelect,
+  journalWhere,
+} from "~/server/api/routers/booking";
 import { journalInput } from "~/lib/validators";
 import { csvResponse, toCsv, type CsvValue } from "~/lib/csv";
 
@@ -33,8 +37,8 @@ export async function GET(request: Request) {
 
   const t = await getTranslations();
   const bookings = await db.booking.findMany({
-    where: journalWhere(parsed.data),
-    orderBy: { id: "desc" },
+    where: await journalWhere(db, parsed.data),
+    orderBy: journalOrder(parsed.data),
     take: EXPORT_MAX,
     select: journalSelect,
   });

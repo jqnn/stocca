@@ -4,6 +4,7 @@ import { description, id, name } from "./common";
 import {
   ARTICLE_IMAGE_MAX,
   COMMENT_MAX,
+  LIST_PAGE_SIZE,
   QUANTITY_MAX,
   SEARCH_QUERY_MAX,
   TICKET_MAX,
@@ -134,6 +135,14 @@ export const articleListInput = z.object({
   unprintedOnly: z.boolean().default(false),
 });
 
+/** Paging of long lists: `cursor` is the last id of the previous page. */
+const page = {
+  cursor: id.nullish(),
+  limit: z.number().int().min(1).max(200).default(LIST_PAGE_SIZE),
+};
+
+export const articlePageInput = articleListInput.extend(page);
+
 export const articleByCodeInput = z.object({
   code: z.string().trim().min(1).max(VARCHAR_MAX),
   /** Warehouse whose stock is returned along with the article. */
@@ -181,6 +190,8 @@ export const stockListInput = z.object({
   categoryId: id.nullish(),
   filter: z.enum(["all", "belowMinimum", "negative"]).default("all"),
 });
+
+export const stockPageInput = stockListInput.extend(page);
 
 export const reorderListInput = z.object({ warehouseId: id });
 
