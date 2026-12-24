@@ -7,6 +7,7 @@ import {
   hashPassword,
   isLegacySha256Hash,
   verifyPassword,
+  wrapLegacyHash,
 } from "~/server/auth/password";
 
 const sha256 = (value: string) =>
@@ -48,10 +49,33 @@ describe("password hashing", () => {
     });
   });
 
-  it("rejects malformed hashes", async () => {
-    await expect(verifyPassword("not-a-hash", "x")).resolves.toEqual({
+  it("wraps legacy hashes in salted argon2id and still accepts the password", async () => {
+    const wrapped = await wrapLegacyHash(sha256("secret").toUpperCase());
+    expect(wrapped).toMatch(/^sha256:\$argon2id\$/);
+    expect(wrapped.toLowerCase()).not.toContain(sha256("secret"));
+    expect(isLegacySha256Hash(wrapped)).toBe(false);
+    await expect(verifyPassword(wrapped, "secret")).resolves.toEqual({
+      valid: true,
+      needsRehash: true,
+    });
+    await expect(verifyPassword(wrapped, "nope")).resolves.toEqual({
       valid: false,
       needsRehash: false,
     });
+  });
+
+  it("does not accept a leaked legacy digest as the password", async () => {
+    const digest = sha256("secret");
+    const wrapped = await wrapLegacyHash(digest);
+    expect((await verifyPassword(wrapped, digest)).valid).toBe(false);
+  });
+
+  it("rejects malformed hashes", async () => {
+    for (const stored of ["not-a-hash", "sha256:", "sha256:not-a-hash"]) {
+      await expect(verifyPassword(stored, "x")).resolves.toEqual({
+        valid: false,
+        needsRehash: false,
+      });
+    }
   });
 });

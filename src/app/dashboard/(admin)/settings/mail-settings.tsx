@@ -51,10 +51,10 @@ const schema = z
     for (const key of ["host", "from"] as const) {
       if (value[key] === "") {
         ctx.addIssue({
-          code: z.ZodIssueCode.too_small,
+          code: "too_small",
           minimum: 1,
           inclusive: true,
-          type: "string",
+          origin: "string",
           path: [key],
         });
       }
@@ -103,7 +103,7 @@ function LoadedMailSettings({ data }: { data: MailData }) {
     z.output<typeof schema>
   >({
     ...VALIDATION_MODE,
-    resolver: zodResolver(schema, { errorMap }),
+    resolver: zodResolver(schema, { error: errorMap }),
     defaultValues: defaults,
   });
   const { control } = form;
