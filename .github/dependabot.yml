@@ -1,12 +1,42 @@
+# Waits a week before new versions, so that tampered packages are noticed
+# first. Security updates are exempt from this wait.
 version: 2
 updates:
-  - package-ecosystem: "bun"
-    directory: "/"
+  - package-ecosystem: bun
+    directory: /
     schedule:
-      interval: "weekly"
+      interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
-      prefix: "deps"
-      include: "scope"
-    target-branch: "development"
+      prefix: deps
+      include: scope
     allow:
-      - dependency-type: "all"
+      - dependency-type: all
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: deps
+      include: scope
+
+  # Alpine is raised by hand: its version is also part of the Node image tag.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: deps
+      include: scope
+    ignore:
+      # Has to stay in step with `packageManager` in package.json.
+      - dependency-name: oven/bun

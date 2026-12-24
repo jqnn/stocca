@@ -410,10 +410,10 @@ TEST_DATABASE_URL=mysql://root:root@localhost:33079/stocca bunx vitest run integ
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| [`ci.yaml`](.github/workflows/ci.yaml) | Pull requests, pushes to `main` and `development` | Typecheck, lint, unit tests and production build |
+| [`ci.yaml`](.github/workflows/ci.yaml) | Pull requests, pushes to `main` and `development` | Typecheck, lint, unit tests and production build; [Trivy](https://trivy.dev) scan of the Docker image |
 | [`build.yaml`](.github/workflows/build.yaml) | Pushes to `main` and `development`; pull requests touching the image | Native multi-arch Docker build, published to GHCR |
 
-Dependency updates are managed by Dependabot.
+The Trivy scan fails on high and critical vulnerabilities that already have a fix. CodeQL analyzes the code through GitHub's default setup, which is configured in the repository settings and has no workflow file. Dependabot opens weekly pull requests for packages, GitHub Actions and Docker base images; the Alpine and Bun versions in the `Dockerfile` are raised by hand.
 
 ## Security
 
@@ -422,7 +422,7 @@ Dependency updates are managed by Dependabot.
 - Users are deactivated rather than deleted, and administrative actions are recorded in the audit log.
 - The production image runs as a non-root user and contains no package manager.
 
-To report a vulnerability, please contact the maintainers privately via [GitHub security advisories](https://github.com/jqnn/stocca/security/advisories/new) instead of opening a public issue.
+Please report vulnerabilities privately, never in a public issue. [`SECURITY.md`](SECURITY.md) describes how, and what is in scope.
 
 ## Documentation
 
@@ -430,6 +430,7 @@ To report a vulnerability, please contact the maintainers privately via [GitHub 
 |---|---|
 | [`docs/SPEC.md`](docs/SPEC.md) | Functional specification (German) |
 | [`docs/API.md`](docs/API.md) | REST API and webhook reference |
+| [`SECURITY.md`](SECURITY.md) | Security policy and vulnerability reporting |
 | [`.env.example`](.env.example) | Annotated list of all environment variables |
 
 ## Contributing
