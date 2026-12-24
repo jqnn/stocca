@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  apiKeyListInput,
+  articleIdsInput,
   controllers,
   createAuthMethodInput,
   createUserInput,
@@ -13,6 +15,8 @@ import {
   userName,
   DESCRIPTION_MAX,
   TEXT_MAX,
+  WEBHOOK_EVENTS,
+  webhookInput,
 } from "~/lib/validators";
 
 const ok = (
@@ -157,5 +161,23 @@ describe("entity inputs", () => {
         password: null,
       }),
     ).toBe(true);
+  });
+});
+
+describe("lists", () => {
+  it("reports an oversized list once instead of once per entry", () => {
+    const oversized = Array<string>(10_000).fill("x");
+    const ids = articleIdsInput.safeParse({ ids: oversized });
+    expect(ids.error?.issues).toHaveLength(1);
+
+    const events = webhookInput.shape.events;
+    expect(events.safeParse(oversized).error?.issues).toHaveLength(1);
+    expect(ok(events, [...WEBHOOK_EVENTS])).toBe(true);
+  });
+});
+
+describe("defaults", () => {
+  it("fills the defaults of an omitted input", () => {
+    expect(apiKeyListInput.parse(undefined)).toEqual({ all: false });
   });
 });
