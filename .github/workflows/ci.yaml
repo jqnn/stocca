@@ -79,7 +79,7 @@ jobs:
 
       # Reads the cache of build.yaml but does not write to it.
       - name: Build image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
