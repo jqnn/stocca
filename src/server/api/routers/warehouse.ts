@@ -24,7 +24,7 @@ import { actorOf, audit } from "~/server/audit";
 
 const listInput = z
   .object({ includeArchived: z.boolean().default(false) })
-  .default({});
+  .prefault({});
 
 export const warehouseRouter = createTRPCRouter({
   /** Every warehouse with the caller's role; archived ones on request. */

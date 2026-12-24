@@ -209,10 +209,7 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
         if (current) await save(current);
         return;
       }
-      if (
-        current &&
-        current.article.code.toLowerCase() === code.toLowerCase()
-      ) {
+      if (current?.article.code.toLowerCase() === code.toLowerCase()) {
         setPending({
           ...current,
           counted: Math.min(current.counted + 1, QUANTITY_MAX),

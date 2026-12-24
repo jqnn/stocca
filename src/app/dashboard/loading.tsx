@@ -30,9 +30,7 @@ export default function DashboardLoading() {
     ({ url }) => pathname === url || pathname.startsWith(`${url}/`),
   );
   const heading =
-    page && page.url === pathname && !OWN_HEADING.has(page.url)
-      ? t(page.title)
-      : null;
+    page?.url === pathname && !OWN_HEADING.has(page.url) ? t(page.title) : null;
 
   return (
     <>
