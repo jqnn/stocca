@@ -107,7 +107,11 @@ RUN rm -rf node_modules/sharp node_modules/@img \
 # runner: plain Alpine + the Node binary, the Prisma CLI and the app
 # ---------------------------------------------------------------------------
 FROM alpine:${ALPINE_VERSION} AS runner
-RUN apk add --no-cache libstdc++ openssl \
+# The Alpine image itself lags behind its security fixes, hence the upgrade. CI
+# always rebuilds this stage (`no-cache-filters`), so the cache cannot keep old
+# packages.
+RUN apk upgrade --no-cache \
+  && apk add --no-cache libstdc++ openssl \
   && addgroup -g 1000 node \
   && adduser -u 1000 -G node -s /bin/sh -D node
 
