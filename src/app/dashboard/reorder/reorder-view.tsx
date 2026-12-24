@@ -18,6 +18,8 @@ import { EmptyState } from "~/components/ui/empty-state";
 import { DataView } from "~/components/states/data-view";
 import { TableSkeleton } from "~/components/states/skeletons";
 import { Missing } from "~/components/states/missing";
+import { LoadMore } from "~/components/states/load-more";
+import { useShowMore } from "~/hooks/use-show-more";
 import { NoWarehouses } from "~/components/inventory/no-warehouses";
 import {
   Table,
@@ -88,6 +90,7 @@ export function ReorderView() {
     },
     onSettled: () => void utils.stock.reorderList.invalidate(),
   });
+  const { visible, more } = useShowMore(list.data?.rows ?? []);
   const canOrder =
     list.data !== undefined &&
     hasWarehouseRole(list.data.role, WarehouseRole.STAFF);
@@ -156,134 +159,137 @@ export function ReorderView() {
             />
           }
         >
-          {(data) => (
-            <div className="overflow-hidden rounded-lg border">
-              <Table>
-                <TableHeader>{head}</TableHeader>
-                <TableBody>
-                  {data.rows.map((row) => (
-                    <TableRow key={row.article.id}>
-                      <TableCell
-                        className="max-w-72 truncate"
-                        title={row.article.name}
-                      >
-                        <Link
-                          href={`/dashboard/articles/${row.article.id}`}
-                          className="font-medium hover:underline"
+          {() => (
+            <div className="flex flex-col gap-3">
+              <div className="overflow-hidden rounded-lg border">
+                <Table>
+                  <TableHeader>{head}</TableHeader>
+                  <TableBody>
+                    {visible.map((row) => (
+                      <TableRow key={row.article.id}>
+                        <TableCell
+                          className="max-w-72 truncate"
+                          title={row.article.name}
                         >
-                          {row.article.name}
-                        </Link>
-                        <span className="text-muted-foreground ml-2 font-mono text-[11px]">
-                          {row.article.code}
-                        </span>
-                        {row.article.manufacturerNumber && (
-                          <div className="text-muted-foreground truncate text-xs">
-                            {row.article.manufacturer}{" "}
-                            {row.article.manufacturerNumber}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Quantity
-                          value={row.quantity}
-                          minQuantity={row.minQuantity}
-                        />
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-right tabular-nums">
-                        {format.number(row.minQuantity)}
-                        {row.targetQuantity > 0 &&
-                          ` / ${format.number(row.targetQuantity)}`}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Quantity
-                          value={row.suggestion}
-                          unit={row.article.unit}
-                        />
-                      </TableCell>
-                      <TableCell
-                        className="text-muted-foreground max-w-48 truncate"
-                        title={row.article.supplier ?? undefined}
-                      >
-                        {row.article.orderUrl ? (
-                          <a
-                            href={row.article.orderUrl}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            className="inline-flex max-w-full items-center gap-1 underline"
+                          <Link
+                            href={`/dashboard/articles/${row.article.id}`}
+                            className="font-medium hover:underline"
                           >
-                            <span className="truncate">
-                              {row.article.supplier ??
-                                t("inventory.reorder.order")}
-                            </span>
-                            <IconExternalLink
-                              className="size-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          </a>
-                        ) : (
-                          (row.article.supplier ?? <Missing />)
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {row.orderedAt ? (
-                          <span
-                            title={t("inventory.reorder.orderedBy", {
-                              date: format.dateTime(row.orderedAt, {
-                                dateStyle: "medium",
-                              }),
-                              name:
-                                row.orderedBy?.displayName ??
-                                row.orderedBy?.userName ??
-                                t("common.unknown"),
-                            })}
-                          >
-                            <StatusPill tone="info">
-                              {row.orderedQuantity
-                                ? t("inventory.reorder.orderedCount", {
-                                    quantity: row.orderedQuantity,
-                                  })
-                                : t("inventory.reorder.ordered")}
-                            </StatusPill>
+                            {row.article.name}
+                          </Link>
+                          <span className="text-muted-foreground ml-2 font-mono text-[11px]">
+                            {row.article.code}
                           </span>
-                        ) : (
-                          <StatusPill tone="warning">
-                            {t("inventory.reorder.open")}
-                          </StatusPill>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {canOrder &&
-                          warehouseId !== null &&
-                          (row.orderedAt ? (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={t("inventory.reorder.clear")}
-                              title={t("inventory.reorder.clear")}
-                              onClick={() =>
-                                clear.mutate({
-                                  articleId: row.article.id,
-                                  warehouseId,
-                                })
-                              }
+                          {row.article.manufacturerNumber && (
+                            <div className="text-muted-foreground truncate text-xs">
+                              {row.article.manufacturer}{" "}
+                              {row.article.manufacturerNumber}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Quantity
+                            value={row.quantity}
+                            minQuantity={row.minQuantity}
+                          />
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-right tabular-nums">
+                          {format.number(row.minQuantity)}
+                          {row.targetQuantity > 0 &&
+                            ` / ${format.number(row.targetQuantity)}`}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Quantity
+                            value={row.suggestion}
+                            unit={row.article.unit}
+                          />
+                        </TableCell>
+                        <TableCell
+                          className="text-muted-foreground max-w-48 truncate"
+                          title={row.article.supplier ?? undefined}
+                        >
+                          {row.article.orderUrl ? (
+                            <a
+                              href={row.article.orderUrl}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              className="inline-flex max-w-full items-center gap-1 underline"
                             >
-                              <IconX />
-                            </Button>
+                              <span className="truncate">
+                                {row.article.supplier ??
+                                  t("inventory.reorder.order")}
+                              </span>
+                              <IconExternalLink
+                                className="size-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            </a>
                           ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setMarking(row)}
+                            (row.article.supplier ?? <Missing />)
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {row.orderedAt ? (
+                            <span
+                              title={t("inventory.reorder.orderedBy", {
+                                date: format.dateTime(row.orderedAt, {
+                                  dateStyle: "medium",
+                                }),
+                                name:
+                                  row.orderedBy?.displayName ??
+                                  row.orderedBy?.userName ??
+                                  t("common.unknown"),
+                              })}
                             >
-                              <IconShoppingCart aria-hidden="true" />
-                              {t("inventory.reorder.mark")}
-                            </Button>
-                          ))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                              <StatusPill tone="info">
+                                {row.orderedQuantity
+                                  ? t("inventory.reorder.orderedCount", {
+                                      quantity: row.orderedQuantity,
+                                    })
+                                  : t("inventory.reorder.ordered")}
+                              </StatusPill>
+                            </span>
+                          ) : (
+                            <StatusPill tone="warning">
+                              {t("inventory.reorder.open")}
+                            </StatusPill>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {canOrder &&
+                            warehouseId !== null &&
+                            (row.orderedAt ? (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={t("inventory.reorder.clear")}
+                                title={t("inventory.reorder.clear")}
+                                onClick={() =>
+                                  clear.mutate({
+                                    articleId: row.article.id,
+                                    warehouseId,
+                                  })
+                                }
+                              >
+                                <IconX />
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setMarking(row)}
+                              >
+                                <IconShoppingCart aria-hidden="true" />
+                                {t("inventory.reorder.mark")}
+                              </Button>
+                            ))}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <LoadMore query={more} label={t("inventory.journal.loadMore")} />
             </div>
           )}
         </DataView>

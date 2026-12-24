@@ -21,6 +21,8 @@ import { EmptyState } from "~/components/ui/empty-state";
 import { DataView } from "~/components/states/data-view";
 import { TableSkeleton } from "~/components/states/skeletons";
 import { NoResults } from "~/components/states/no-results";
+import { LoadMore } from "~/components/states/load-more";
+import { showInventoryError } from "~/components/inventory/errors";
 import {
   Table,
   TableBody,
@@ -63,19 +65,34 @@ export function ArticlesView() {
     }
   }, [params, canEdit, router]);
 
-  const list = api.article.list.useQuery(
-    {
-      ...(query && { search: query }),
-      categoryId,
-      unprintedOnly,
-      includeInactive,
-    },
-    { placeholderData: (previous) => previous },
-  );
-  const articles = list.data ?? [];
+  const filter = {
+    ...(query && { search: query }),
+    categoryId,
+    unprintedOnly,
+    includeInactive,
+  };
+  const list = api.article.page.useInfiniteQuery(filter, {
+    getNextPageParam: (page) => page.nextCursor,
+    placeholderData: (previous) => previous,
+  });
+  const articles = list.data?.pages.flatMap((page) => page.rows) ?? [];
   const allSelected =
     articles.length > 0 &&
     articles.every((article) => selected.has(article.id));
+
+  /** Selects every article the filter matches, loaded or not. */
+  const selectAll = async () => {
+    if (!list.hasNextPage) {
+      setSelected(new Set(articles.map((article) => article.id)));
+      return;
+    }
+    try {
+      const ids = await utils.article.ids.fetch(filter, { staleTime: 0 });
+      setSelected(new Set(ids));
+    } catch (error) {
+      showInventoryError(t, error);
+    }
+  };
 
   const openCreate = () => {
     setInitialCode(null);
@@ -101,11 +118,7 @@ export function ArticlesView() {
         <Checkbox
           checked={allSelected}
           onCheckedChange={(on) =>
-            setSelected(
-              on === true
-                ? new Set(articles.map((article) => article.id))
-                : new Set(),
-            )
+            on === true ? void selectAll() : setSelected(new Set())
           }
           aria-label={t("inventory.articles.selectAll")}
         />
@@ -171,7 +184,11 @@ export function ArticlesView() {
       </div>
 
       <DataView
-        query={list}
+        // a failed "load more" is reported next to its button
+        query={{
+          ...list,
+          error: list.isFetchNextPageError ? null : list.error,
+        }}
         errorTitle={t("errors.load.articles")}
         skeleton={
           <TableSkeleton
@@ -186,7 +203,7 @@ export function ArticlesView() {
             ]}
           />
         }
-        isEmpty={(rows) => rows.length === 0}
+        isEmpty={() => articles.length === 0}
         empty={
           query || categoryId !== null ? (
             <NoResults query={query} onClear={clearFilters} />
@@ -219,69 +236,72 @@ export function ArticlesView() {
         }
       >
         {() => (
-          <div className="overflow-hidden rounded-lg border">
-            <Table>
-              <TableHeader>{head}</TableHeader>
-              <TableBody>
-                {articles.map((article) => (
-                  <TableRow key={article.id}>
-                    <TableCell>
-                      <Checkbox
-                        checked={selected.has(article.id)}
-                        onCheckedChange={(on) =>
-                          toggle(article.id, on === true)
-                        }
-                        aria-label={t("inventory.articles.select", {
-                          name: article.name,
-                        })}
-                      />
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {article.code}
-                    </TableCell>
-                    <TableCell
-                      className="max-w-80 truncate"
-                      title={article.name}
-                    >
-                      <Link
-                        href={`/dashboard/articles/${article.id}`}
-                        className="font-medium hover:underline"
+          <div className="flex flex-col gap-3">
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader>{head}</TableHeader>
+                <TableBody>
+                  {articles.map((article) => (
+                    <TableRow key={article.id}>
+                      <TableCell>
+                        <Checkbox
+                          checked={selected.has(article.id)}
+                          onCheckedChange={(on) =>
+                            toggle(article.id, on === true)
+                          }
+                          aria-label={t("inventory.articles.select", {
+                            name: article.name,
+                          })}
+                        />
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {article.code}
+                      </TableCell>
+                      <TableCell
+                        className="max-w-80 truncate"
+                        title={article.name}
                       >
-                        {article.name}
-                      </Link>
-                      {article.manufacturer && (
-                        <span className="text-muted-foreground ml-2 text-xs">
-                          {article.manufacturer}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell
-                      className="text-muted-foreground max-w-48 truncate"
-                      title={article.category.name}
-                    >
-                      {article.category.name}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Quantity value={article.total} unit={article.unit} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        {!article.active && (
-                          <StatusPill tone="muted">
-                            {t("inventory.articles.inactive")}
-                          </StatusPill>
+                        <Link
+                          href={`/dashboard/articles/${article.id}`}
+                          className="font-medium hover:underline"
+                        >
+                          {article.name}
+                        </Link>
+                        {article.manufacturer && (
+                          <span className="text-muted-foreground ml-2 text-xs">
+                            {article.manufacturer}
+                          </span>
                         )}
-                        {!article.labelPrinted && (
-                          <StatusPill tone="info">
-                            {t("inventory.articles.labelMissing")}
-                          </StatusPill>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                      </TableCell>
+                      <TableCell
+                        className="text-muted-foreground max-w-48 truncate"
+                        title={article.category.name}
+                      >
+                        {article.category.name}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Quantity value={article.total} unit={article.unit} />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-1">
+                          {!article.active && (
+                            <StatusPill tone="muted">
+                              {t("inventory.articles.inactive")}
+                            </StatusPill>
+                          )}
+                          {!article.labelPrinted && (
+                            <StatusPill tone="info">
+                              {t("inventory.articles.labelMissing")}
+                            </StatusPill>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <LoadMore query={list} label={t("inventory.journal.loadMore")} />
           </div>
         )}
       </DataView>
@@ -292,7 +312,7 @@ export function ArticlesView() {
           setOpen={setCreateOpen}
           initialCode={initialCode}
           onSaved={(article) => {
-            void utils.article.list.invalidate();
+            void utils.article.page.invalidate();
             setLabelIds([article.id]);
           }}
         />

@@ -351,7 +351,7 @@ function LoadedArticle({ article }: { article: Article }) {
           article={article}
           onSaved={() => {
             reload();
-            void utils.article.list.invalidate();
+            void utils.article.page.invalidate();
           }}
         />
       )}
@@ -388,7 +388,7 @@ function LoadedArticle({ article }: { article: Article }) {
               active: !article.active,
             });
             reload();
-            void utils.article.list.invalidate();
+            void utils.article.page.invalidate();
           }}
         />
       )}

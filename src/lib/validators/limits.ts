@@ -31,6 +31,8 @@ export const EMAIL_MAX = VARCHAR_MAX;
 
 export const SEARCH_QUERY_MAX = 64;
 export const SEARCH_TAKE_MAX = 20;
+/** Rows of a long list that are loaded or rendered at a time. */
+export const LIST_PAGE_SIZE = 100;
 
 /** Largest quantity of a single booking, stock or minimum. */
 export const QUANTITY_MAX = 1_000_000;

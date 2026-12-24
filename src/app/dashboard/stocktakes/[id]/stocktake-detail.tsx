@@ -24,6 +24,8 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
 import { Missing } from "~/components/states/missing";
+import { LoadMore } from "~/components/states/load-more";
+import { useShowMore } from "~/hooks/use-show-more";
 import { DetailView } from "~/components/states/detail-view";
 import { EmptyState } from "~/components/ui/empty-state";
 import {
@@ -210,6 +212,8 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
   const staff = hasWarehouseRole(data.role, WarehouseRole.STAFF);
   const manager = data.role === WarehouseRole.MANAGER;
   const differences = data.items.filter((item) => item.difference !== 0);
+  const counted = useShowMore(data.items);
+  const uncounted = useShowMore(data.uncounted);
 
   return (
     <>
@@ -369,7 +373,7 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.items.map((item) => (
+                  {counted.visible.map((item) => (
                     <TableRow key={item.article.id}>
                       <TableCell
                         className="max-w-64 truncate"
@@ -462,6 +466,10 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
               </Table>
             </div>
           )}
+          <LoadMore
+            query={counted.more}
+            label={t("inventory.journal.loadMore")}
+          />
         </section>
 
         {open && data.uncounted.length > 0 && (
@@ -487,7 +495,7 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.uncounted.map((row) => (
+                  {uncounted.visible.map((row) => (
                     <TableRow key={row.article.id}>
                       <TableCell
                         className="max-w-64 truncate"
@@ -534,6 +542,10 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
                 </TableBody>
               </Table>
             </div>
+            <LoadMore
+              query={uncounted.more}
+              label={t("inventory.journal.loadMore")}
+            />
           </section>
         )}
 

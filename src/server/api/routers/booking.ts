@@ -10,6 +10,7 @@ import {
   protectedProcedure,
   publicUserSelect,
   roleIn,
+  type TRPCContext,
 } from "~/server/api/trpc";
 import {
   adjustInput,
@@ -64,9 +65,27 @@ function localDay(value: string, plusDays = 0) {
   return new Date(year, month - 1, day + plusDays);
 }
 
-export function journalWhere(
-  input: z.output<typeof journalInput>,
-): Prisma.BookingWhereInput {
+type JournalFilter = z.output<typeof journalInput>;
+
+/**
+ * Filter of the journal. Recipients are looked up first: joining the user
+ * table to every booking of a search is several times slower.
+ */
+export async function journalWhere(
+  db: Pick<TRPCContext["db"], "user">,
+  input: JournalFilter,
+): Promise<Prisma.BookingWhereInput> {
+  const recipients = input.search
+    ? await db.user.findMany({
+        where: {
+          OR: [
+            { userName: { contains: input.search } },
+            { displayName: { contains: input.search } },
+          ],
+        },
+        select: { id: true },
+      })
+    : [];
   return {
     ...(input.warehouseId && { warehouseId: input.warehouseId }),
     ...(input.articleId && { articleId: input.articleId }),
@@ -79,8 +98,9 @@ export function journalWhere(
         { ticket: { contains: input.search } },
         { recipientName: { contains: input.search } },
         { comment: { contains: input.search } },
-        { recipientUser: { userName: { contains: input.search } } },
-        { recipientUser: { displayName: { contains: input.search } } },
+        ...(recipients.length > 0
+          ? [{ recipientUserId: { in: recipients.map((user) => user.id) } }]
+          : []),
       ],
     }),
     ...((input.from ?? input.to) && {
@@ -89,6 +109,51 @@ export function journalWhere(
         ...(input.to && { lt: localDay(input.to, 1) }),
       },
     }),
+  };
+}
+
+/** Newest first, in the order of the `(…, createdAt)` indexes. */
+const NEWEST_FIRST = [
+  { createdAt: "desc" },
+  { id: "desc" },
+] satisfies Prisma.BookingOrderByWithRelationInput[];
+
+/**
+ * A search without any other filter has to read the bookings themselves,
+ * which is fastest in the order they are stored in.
+ */
+function readsWholeJournal({
+  search,
+  cursor: _cursor,
+  limit: _limit,
+  ...filters
+}: JournalFilter) {
+  return Boolean(search) && !Object.values(filters).some(Boolean);
+}
+
+export function journalOrder(
+  input: JournalFilter,
+): Prisma.BookingOrderByWithRelationInput[] {
+  return readsWholeJournal(input) ? [{ id: "desc" }] : NEWEST_FIRST;
+}
+
+/** Bookings after the one with the id `input.cursor`, in `journalOrder`. */
+async function journalAfter(
+  db: Pick<TRPCContext["db"], "booking">,
+  input: JournalFilter,
+): Promise<Prisma.BookingWhereInput> {
+  if (!input.cursor) return {};
+  const last = readsWholeJournal(input)
+    ? null
+    : await db.booking.findUnique({
+        where: { id: input.cursor },
+        select: { createdAt: true },
+      });
+  if (!last) return { id: { lt: input.cursor } };
+  return {
+    // the first condition is redundant, but lets the index find the start
+    createdAt: { lte: last.createdAt },
+    OR: [{ createdAt: { lt: last.createdAt } }, { id: { lt: input.cursor } }],
   };
 }
 
@@ -228,13 +293,14 @@ export const bookingRouter = createTRPCRouter({
   journal: protectedProcedure
     .input(journalInput)
     .query(async ({ ctx, input }) => {
+      const [where, after] = await Promise.all([
+        journalWhere(ctx.db, input),
+        journalAfter(ctx.db, input),
+      ]);
       const [rows, roles, settings] = await Promise.all([
         ctx.db.booking.findMany({
-          where: {
-            ...journalWhere(input),
-            ...(input.cursor && { id: { lt: input.cursor } }),
-          },
-          orderBy: { id: "desc" },
+          where: { AND: [where, after] },
+          orderBy: journalOrder(input),
           take: input.limit + 1,
           select: journalSelect,
         }),
@@ -287,7 +353,7 @@ export const bookingRouter = createTRPCRouter({
         loadReorderList(ctx.db, input.warehouseId),
         ctx.db.booking.findMany({
           where: { warehouseId: input.warehouseId },
-          orderBy: { id: "desc" },
+          orderBy: NEWEST_FIRST,
           take: 8,
           select: journalSelect,
         }),

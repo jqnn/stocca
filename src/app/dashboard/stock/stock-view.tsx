@@ -17,6 +17,7 @@ import { DataView } from "~/components/states/data-view";
 import { TableSkeleton } from "~/components/states/skeletons";
 import { NoResults } from "~/components/states/no-results";
 import { Missing } from "~/components/states/missing";
+import { LoadMore } from "~/components/states/load-more";
 import { NoWarehouses } from "~/components/inventory/no-warehouses";
 import {
   Table,
@@ -50,9 +51,11 @@ export function StockView() {
     filter,
     ...(query && { search: query }),
   };
-  const list = api.stock.list.useQuery(input, {
+  const list = api.stock.page.useInfiniteQuery(input, {
+    getNextPageParam: (page) => page.nextCursor,
     placeholderData: (previous) => previous,
   });
+  const rows = list.data?.pages.flatMap((page) => page.rows) ?? [];
 
   const exportUrl = `/api/export/stock?${new URLSearchParams({
     ...(warehouseId && { warehouseId: String(warehouseId) }),
@@ -63,7 +66,7 @@ export function StockView() {
 
   // while loading, the columns come from the warehouse filter
   const columns =
-    list.data?.warehouses ??
+    list.data?.pages[0]?.warehouses ??
     (warehouses.data ?? []).filter(
       (warehouse) => warehouseId === null || warehouse.id === warehouseId,
     );
@@ -136,7 +139,11 @@ export function StockView() {
       </div>
 
       <DataView
-        query={list}
+        // a failed "load more" is reported next to its button
+        query={{
+          ...list,
+          error: list.isFetchNextPageError ? null : list.error,
+        }}
         errorTitle={t("errors.load.stock")}
         skeleton={
           <TableSkeleton
@@ -155,7 +162,7 @@ export function StockView() {
             ]}
           />
         }
-        isEmpty={(data) => data.rows.length === 0}
+        isEmpty={() => rows.length === 0}
         empty={
           query || categoryId !== null ? (
             <NoResults
@@ -199,75 +206,80 @@ export function StockView() {
           )
         }
       >
-        {(data) => (
-          <div className="overflow-hidden rounded-lg border">
-            <Table>
-              <TableHeader>{head}</TableHeader>
-              <TableBody>
-                {data.rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="font-mono text-xs">
-                      {row.code}
-                    </TableCell>
-                    <TableCell className="max-w-72 truncate" title={row.name}>
-                      <Link
-                        href={`/dashboard/articles/${row.id}`}
-                        className="font-medium hover:underline"
-                      >
-                        {row.name}
-                      </Link>
-                      {!row.active && (
-                        <span className="ml-2">
-                          <StatusPill tone="muted">
-                            {t("inventory.articles.inactive")}
-                          </StatusPill>
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell
-                      className="text-muted-foreground max-w-48 truncate"
-                      title={row.category.name}
-                    >
-                      {row.category.name}
-                    </TableCell>
-                    {columns.map((warehouse) => {
-                      const cell = row.stock[warehouse.id];
-                      return (
-                        <TableCell
-                          key={warehouse.id}
-                          className="text-right"
-                          title={cell?.location ?? undefined}
+        {() => (
+          <div className="flex flex-col gap-3">
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader>{head}</TableHeader>
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="font-mono text-xs">
+                        {row.code}
+                      </TableCell>
+                      <TableCell className="max-w-72 truncate" title={row.name}>
+                        <Link
+                          href={`/dashboard/articles/${row.id}`}
+                          className="font-medium hover:underline"
                         >
-                          <Quantity
-                            value={cell?.quantity ?? 0}
-                            minQuantity={cell?.minQuantity ?? 0}
-                          />
-                          {cell?.minQuantity ? (
-                            <span className="text-muted-foreground text-xs tabular-nums">
-                              {" "}
-                              / {format.number(cell.minQuantity)}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                      );
-                    })}
-                    {columns.length === 1 && (
+                          {row.name}
+                        </Link>
+                        {!row.active && (
+                          <span className="ml-2">
+                            <StatusPill tone="muted">
+                              {t("inventory.articles.inactive")}
+                            </StatusPill>
+                          </span>
+                        )}
+                      </TableCell>
                       <TableCell
                         className="text-muted-foreground max-w-48 truncate"
-                        title={row.stock[columns[0]!.id]?.location ?? undefined}
+                        title={row.category.name}
                       >
-                        {row.stock[columns[0]!.id]?.location ?? <Missing />}
+                        {row.category.name}
                       </TableCell>
-                    )}
-                    {showTotal && (
-                      <TableCell className="text-right">
-                        <Quantity value={row.total} unit={row.unit} />
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                      {columns.map((warehouse) => {
+                        const cell = row.stock[warehouse.id];
+                        return (
+                          <TableCell
+                            key={warehouse.id}
+                            className="text-right"
+                            title={cell?.location ?? undefined}
+                          >
+                            <Quantity
+                              value={cell?.quantity ?? 0}
+                              minQuantity={cell?.minQuantity ?? 0}
+                            />
+                            {cell?.minQuantity ? (
+                              <span className="text-muted-foreground text-xs tabular-nums">
+                                {" "}
+                                / {format.number(cell.minQuantity)}
+                              </span>
+                            ) : null}
+                          </TableCell>
+                        );
+                      })}
+                      {columns.length === 1 && (
+                        <TableCell
+                          className="text-muted-foreground max-w-48 truncate"
+                          title={
+                            row.stock[columns[0]!.id]?.location ?? undefined
+                          }
+                        >
+                          {row.stock[columns[0]!.id]?.location ?? <Missing />}
+                        </TableCell>
+                      )}
+                      {showTotal && (
+                        <TableCell className="text-right">
+                          <Quantity value={row.total} unit={row.unit} />
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <LoadMore query={list} label={t("inventory.journal.loadMore")} />
           </div>
         )}
       </DataView>
