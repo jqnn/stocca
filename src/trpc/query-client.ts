@@ -1,9 +1,6 @@
-import {
-  defaultShouldDehydrateQuery,
-  QueryClient,
-} from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import SuperJSON from "superjson";
-import { isRateLimitedError } from "~/lib/rate-limit";
+import { isRetryableError } from "~/lib/load-error";
 
 export const createQueryClient = () =>
   new QueryClient({
@@ -15,18 +12,18 @@ export const createQueryClient = () =>
         // data can stay fresh a little longer.
         staleTime: 30 * 1000,
         refetchOnWindowFocus: false,
-        // as by default (3 retries in the browser, none on the server), but
-        // retrying right away does not help against the rate limit
+        // Up to 2 retries in the browser, none on the server. Missing rights,
+        // a missing entry or the rate limit do not go away by asking again.
         retry: (failureCount, error) =>
           typeof window !== "undefined" &&
-          failureCount < 3 &&
-          !isRateLimitedError(error),
+          failureCount < 2 &&
+          isRetryableError(error),
       },
+      // Only finished queries are handed to the browser, so pages must `await`
+      // their prefetches. Streaming a pending one would leave skeletons in the
+      // HTML while the browser already has the data: a hydration mismatch.
       dehydrate: {
         serializeData: SuperJSON.serialize,
-        shouldDehydrateQuery: (query) =>
-          defaultShouldDehydrateQuery(query) ||
-          query.state.status === "pending",
       },
       hydrate: {
         deserializeData: SuperJSON.deserialize,

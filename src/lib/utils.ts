@@ -25,10 +25,14 @@ export function initialsOf(name: string) {
   return letters.toUpperCase();
 }
 
-export function showToast(title: string, description: string | null = null) {
+export function showToast(
+  title: string,
+  description: string | null = null,
+  { duration = 2500 }: { duration?: number } = {},
+) {
   toast(title, {
     description: description ?? null,
-    duration: 2500,
+    duration,
   });
 }
 
@@ -36,8 +40,9 @@ export function showErrorToast(t: TranslationFunction, message?: MessageKey) {
   // the rate limit shows its own toast (see `TRPCReactProvider`)
   if (!message && wasRecentlyRateLimited()) return;
   showToast(
-    t("errors.unexpected.title"),
-    message ? t(message) : t("errors.unexpected.message"),
+    t("errors.actionFailed"),
+    message ? t(message) : t("errors.kinds.server"),
+    { duration: 6_000 },
   );
 }
 

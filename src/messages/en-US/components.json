@@ -15,8 +15,12 @@
     "all": "All",
     "scope": "Show",
     "noMatches": {
-      "title": "No matches",
-      "description": "Nothing matches “{query}”. Check the spelling or try another term."
+      "title": "No results for “{query}”",
+      "description": "Check the spelling or clear the search.",
+      "filterTitle": "Nothing matches the filter",
+      "filterDescription": "Clear the filter to see everything again.",
+      "clear": "Clear search",
+      "clearFilter": "Clear filter"
     }
   },
   "userMenu": {

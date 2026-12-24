@@ -15,8 +15,12 @@
     "all": "Alle",
     "scope": "Anzeigen",
     "noMatches": {
-      "title": "Keine Treffer",
-      "description": "Nichts passt zu „{query}“. Prüfe die Schreibweise oder suche nach etwas anderem."
+      "title": "Keine Treffer für „{query}“",
+      "description": "Prüfe die Schreibweise oder setze die Suche zurück.",
+      "filterTitle": "Kein Eintrag passt zum Filter",
+      "filterDescription": "Setze den Filter zurück, um wieder alles zu sehen.",
+      "clear": "Suche zurücksetzen",
+      "clearFilter": "Filter zurücksetzen"
     }
   },
   "userMenu": {

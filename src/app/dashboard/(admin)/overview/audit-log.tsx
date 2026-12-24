@@ -14,9 +14,11 @@ import {
 } from "@tabler/icons-react";
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Input } from "~/components/ui/input";
-import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { ListSkeleton } from "~/components/list-toolbar";
+import { DataView } from "~/components/states/data-view";
+import { RowsSkeleton } from "~/components/states/skeletons";
+import { NoResults } from "~/components/states/no-results";
+import { LoadMore } from "~/components/states/load-more";
 import { EmptyState } from "~/components/ui/empty-state";
 import {
   AUDIT_CATEGORY_NAMES,
@@ -52,13 +54,12 @@ export function AuditLog() {
     ...(category !== "all" && { category }),
     ...(query && { search: query }),
   };
-  const { data, status, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    api.admin.auditLog.useInfiniteQuery(input, {
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-      placeholderData: (previous) => previous,
-    });
+  const log = api.admin.auditLog.useInfiniteQuery(input, {
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    placeholderData: (previous) => previous,
+  });
 
-  const entries = data?.pages.flatMap((page) => page.entries) ?? [];
+  const entries = log.data?.pages.flatMap((page) => page.entries) ?? [];
   const filtered = category !== "all" || query !== "";
 
   return (
@@ -97,37 +98,47 @@ export function AuditLog() {
         />
       </div>
 
-      {status === "pending" ? (
-        <ListSkeleton rows={6} />
-      ) : entries.length === 0 ? (
-        <EmptyState
-          icon={<IconHistory />}
-          title={filtered ? t("admin.audit.noMatches") : t("admin.audit.empty")}
-        />
-      ) : (
-        <>
-          <ol className="bg-card divide-y rounded-lg border">
-            {entries.map((entry) => (
-              <AuditRow key={entry.id} entry={entry} />
-            ))}
-          </ol>
-          {hasNextPage && (
-            <div className="flex justify-center">
-              <Button
-                variant="outline"
-                disabled={isFetchingNextPage}
-                onClick={() => {
-                  fetchNextPage().catch(console.error);
-                }}
-              >
-                {isFetchingNextPage
-                  ? t("common.loading")
-                  : t("admin.audit.loadMore")}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
+      <DataView
+        // a failed "load more" is reported next to its button
+        query={{ ...log, error: log.isFetchNextPageError ? null : log.error }}
+        errorTitle={t("errors.load.audit")}
+        skeleton={
+          <RowsSkeleton
+            rows={6}
+            rowClassName="h-14 px-4 py-3"
+            leading="size-8 rounded-full"
+          />
+        }
+        isEmpty={() => entries.length === 0}
+        empty={
+          filtered ? (
+            <NoResults
+              query={query}
+              onClear={() => {
+                setSearch("");
+                setCategory("all");
+              }}
+            />
+          ) : (
+            <EmptyState
+              icon={<IconHistory />}
+              title={t("admin.audit.empty")}
+              description={t("admin.audit.emptyHint")}
+            />
+          )
+        }
+      >
+        {() => (
+          <div className="flex flex-col gap-4">
+            <ol className="bg-card divide-y rounded-lg border">
+              {entries.map((entry) => (
+                <AuditRow key={entry.id} entry={entry} />
+              ))}
+            </ol>
+            <LoadMore query={log} label={t("admin.audit.loadMore")} />
+          </div>
+        )}
+      </DataView>
     </Section>
   );
 }
@@ -194,7 +205,7 @@ function AuditRow({ entry }: { entry: Entry }) {
         <Icon />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-muted-foreground text-sm break-words">{text}</p>
+        <p className="text-muted-foreground text-sm wrap-anywhere">{text}</p>
         {(change ?? entry.warehouseName) && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
             {change && (
@@ -203,9 +214,15 @@ function AuditRow({ entry }: { entry: Entry }) {
               </span>
             )}
             {entry.warehouseName && (
-              <span className="bg-muted text-muted-foreground inline-flex items-center gap-1 rounded px-1.5 py-0.5">
-                <IconBuildingWarehouse className="size-3" aria-hidden="true" />
-                {entry.warehouseName}
+              <span
+                className="bg-muted text-muted-foreground inline-flex max-w-64 min-w-0 items-center gap-1 rounded px-1.5 py-0.5"
+                title={entry.warehouseName}
+              >
+                <IconBuildingWarehouse
+                  className="size-3 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{entry.warehouseName}</span>
               </span>
             )}
           </div>
@@ -218,6 +235,8 @@ function AuditRow({ entry }: { entry: Entry }) {
           timeStyle: "medium",
         })}
         className="text-muted-foreground shrink-0 pt-0.5 text-xs whitespace-nowrap tabular-nums"
+        // the server's "seconds ago" is a moment older than the browser's
+        suppressHydrationWarning
       >
         {format.relativeTime(entry.createdAt, now)}
       </time>

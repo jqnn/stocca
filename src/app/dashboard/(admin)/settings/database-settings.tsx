@@ -3,7 +3,6 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { Loader2Icon } from "lucide-react";
 import {
   IconAlertTriangle,
   IconCircleCheck,
@@ -13,9 +12,11 @@ import {
   IconShieldCheck,
 } from "@tabler/icons-react";
 import { api, type RouterOutputs } from "~/trpc/react";
-import { cn, showErrorToast, showToast } from "~/lib/utils";
+import { cn, showToast } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
+import { DataView } from "~/components/states/data-view";
+import { showInventoryError } from "~/components/inventory/errors";
 import { ConfirmDialog } from "~/components/inventory/confirm-dialog";
 import {
   Panel,
@@ -48,7 +49,8 @@ export function DatabaseSettings() {
   const t = useTranslations();
   const utils = api.useUtils();
   const router = useRouter();
-  const { data } = api.database.status.useQuery();
+  const status = api.database.status.useQuery();
+  const { data } = status;
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [check, setCheck] = React.useState<CheckResult | null>(null);
   const [run, setRun] = React.useState<MigrateResult | null>(null);
@@ -58,11 +60,11 @@ export function DatabaseSettings() {
       showToast(t("admin.settings.database.busy"));
     } else if (error.data?.code === "PRECONDITION_FAILED") {
       showToast(
-        t("errors.unexpected.title"),
+        t("errors.actionFailed"),
         t("admin.settings.database.cliMissing"),
       );
     } else {
-      showErrorToast(t);
+      showInventoryError(t, error);
     }
   };
 
@@ -98,7 +100,23 @@ export function DatabaseSettings() {
     onError,
   });
 
-  if (!data) return <Skeleton className="h-48 w-full rounded-xl" />;
+  if (!data) {
+    return (
+      <Section
+        title={t("admin.settings.database.title")}
+        description={t("admin.settings.database.description")}
+      >
+        <DataView
+          query={status}
+          errorTitle={t("errors.load.database")}
+          errorClassName="bg-card rounded-xl"
+          skeleton={<Skeleton className="h-48 w-full rounded-xl" />}
+        >
+          {() => null}
+        </DataView>
+      </Section>
+    );
+  }
 
   const { inspection } = data;
   const migrations =
@@ -118,17 +136,12 @@ export function DatabaseSettings() {
           <Button
             type="button"
             variant="outline"
+            loading={checkMutation.isPending}
             disabled={busy || inspection.state !== "managed"}
             onClick={() => checkMutation.mutate()}
           >
-            {checkMutation.isPending ? (
-              <Loader2Icon className="animate-spin" aria-hidden="true" />
-            ) : (
-              <IconShieldCheck aria-hidden="true" />
-            )}
-            {checkMutation.isPending
-              ? t("admin.settings.database.checking")
-              : t("admin.settings.database.check")}
+            <IconShieldCheck aria-hidden="true" />
+            {t("admin.settings.database.check")}
           </Button>
         }
       >
@@ -143,14 +156,11 @@ export function DatabaseSettings() {
               pending > 0 && failed === 0 ? (
                 <Button
                   type="button"
+                  loading={migrate.isPending}
                   disabled={busy}
                   onClick={() => setConfirmOpen(true)}
                 >
-                  {migrate.isPending ? (
-                    <Loader2Icon className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <IconDatabaseImport aria-hidden="true" />
-                  )}
+                  <IconDatabaseImport aria-hidden="true" />
                   {t("admin.settings.database.apply", { count: pending })}
                 </Button>
               ) : null
@@ -183,7 +193,8 @@ export function DatabaseSettings() {
           description={t("admin.settings.database.confirmDescription")}
           confirmLabel={t("admin.settings.database.confirm")}
           onConfirm={async () => {
-            await migrate.mutateAsync();
+            // `onError` explains failures; the page shows the output
+            await migrate.mutateAsync().catch(() => undefined);
           }}
         />
       </Section>

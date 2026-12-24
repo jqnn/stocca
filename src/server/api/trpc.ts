@@ -15,6 +15,7 @@ import { ZodError } from "zod";
 import { auth, type Session } from "~/server/auth";
 import { getClientIpFromHeaders } from "~/server/auth/rate-limit";
 import { db } from "~/server/db";
+import { serverErrorId } from "~/server/api/error-id";
 import { RATE_LIMITED_MESSAGE } from "~/lib/rate-limit";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import {
@@ -87,6 +88,8 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
         ...shape.data,
         zodError:
           error.cause instanceof ZodError ? error.cause.flatten() : null,
+        // shown to the user, logged by the route handler
+        errorId: serverErrorId(error),
       },
     };
   },

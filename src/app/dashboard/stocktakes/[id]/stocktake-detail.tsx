@@ -12,17 +12,19 @@ import {
   IconEdit,
   IconMinus,
   IconPlus,
+  IconRefresh,
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
 import { WarehouseRole, type Unit } from "@prisma/client";
 import { api, type RouterOutputs } from "~/trpc/react";
-import { PageHeader } from "~/components/ui/site-header";
+import { EntityTitle, PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
-import { Skeleton } from "~/components/ui/skeleton";
+import { Missing } from "~/components/states/missing";
+import { DetailView } from "~/components/states/detail-view";
 import { EmptyState } from "~/components/ui/empty-state";
 import {
   Table,
@@ -36,13 +38,14 @@ import { FormDialog, FormSubmitError } from "~/components/forms/form-dialog";
 import { TextField } from "~/components/forms/text-field";
 import { FormField } from "~/components/ui/form";
 import { ConfirmDialog } from "~/components/inventory/confirm-dialog";
-import { Quantity } from "~/components/inventory/format";
+import { CompactNumber, Quantity } from "~/components/inventory/format";
 import { JournalList } from "~/components/inventory/journal-list";
 import { ScanInput } from "~/components/inventory/scan-input";
 import {
   inventoryErrorMessage,
   showInventoryError,
 } from "~/components/inventory/errors";
+import { describeError } from "~/lib/load-error";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import { COMMENT_MAX, QUANTITY_MAX } from "~/lib/validators/limits";
 import { cn } from "~/lib/utils";
@@ -62,21 +65,43 @@ type Pending = {
 
 export function StocktakeDetail({ id }: { id: number }) {
   const t = useTranslations();
+  const query = api.stocktake.get.useQuery({ id });
+
+  return (
+    <DetailView
+      query={query}
+      back={{
+        href: "/dashboard/stocktakes",
+        label: t("common.sidebar.stocktakes"),
+      }}
+      errorTitle={t("errors.load.stocktake")}
+    >
+      {(data) => <LoadedStocktake data={data} />}
+    </DetailView>
+  );
+}
+
+function LoadedStocktake({ data }: { data: Stocktake }) {
+  const { id } = data;
+  const t = useTranslations();
   const format = useFormatter();
   const utils = api.useUtils();
-  const { data } = api.stocktake.get.useQuery({ id });
   const countMutation = api.stocktake.count.useMutation();
   const removeMutation = api.stocktake.removeItem.useMutation();
   const cancelMutation = api.stocktake.cancel.useMutation();
 
   const [pending, setPendingState] = React.useState<Pending | null>(null);
-  const [unknown, setUnknown] = React.useState<string | null>(null);
+  /** A code that was not found, or (`error`) could not be looked up. */
+  const [problem, setProblem] = React.useState<{
+    code: string;
+    error?: string;
+  } | null>(null);
   const [completeOpen, setCompleteOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const pendingRef = React.useRef<Pending | null>(null);
   const queue = React.useRef<Promise<void>>(Promise.resolve());
   const scanRef = React.useRef<HTMLInputElement>(null);
-  const dataRef = React.useRef<Stocktake | undefined>(data);
+  const dataRef = React.useRef<Stocktake>(data);
   dataRef.current = data;
 
   const setPending = React.useCallback((next: Pending | null) => {
@@ -121,7 +146,6 @@ export function StocktakeDetail({ id }: { id: number }) {
       const code = raw.trim();
       const current = pendingRef.current;
       const stocktake = dataRef.current;
-      if (!stocktake) return;
       if (!code) {
         if (current) await save(current);
         return;
@@ -137,7 +161,7 @@ export function StocktakeDetail({ id }: { id: number }) {
         return;
       }
       if (current && !(await save(current))) return;
-      setUnknown(null);
+      setProblem(null);
       let article: RouterOutputs["article"]["byCode"];
       try {
         article = await utils.article.byCode.fetch(
@@ -145,15 +169,18 @@ export function StocktakeDetail({ id }: { id: number }) {
           { staleTime: 0 },
         );
       } catch (error) {
-        showInventoryError(t, error);
+        setProblem({
+          code,
+          error: inventoryErrorMessage(t, error) ?? describeError(t, error),
+        });
         return;
       }
       if (!article) {
-        setUnknown(code);
+        setProblem({ code });
         return;
       }
       // counted before (e.g. found in a second place): count on from there
-      const earlier = dataRef.current?.items.find(
+      const earlier = dataRef.current.items.find(
         (item) => item.article.id === article.id,
       );
       setPending({
@@ -179,8 +206,6 @@ export function StocktakeDetail({ id }: { id: number }) {
     if (!pending) scanRef.current?.focus();
   }, [pending]);
 
-  if (!data) return <Skeleton className="h-96 w-full rounded-xl" />;
-
   const open = data.status === "OPEN";
   const staff = hasWarehouseRole(data.role, WarehouseRole.STAFF);
   const manager = data.role === WarehouseRole.MANAGER;
@@ -194,12 +219,13 @@ export function StocktakeDetail({ id }: { id: number }) {
           label: t("common.sidebar.stocktakes"),
         }}
         title={
-          <span className="flex flex-wrap items-center gap-2">
-            {t("inventory.stocktake.title", {
+          <EntityTitle
+            name={t("inventory.stocktake.title", {
               warehouse: data.warehouse.name,
             })}
+          >
             <StocktakeStatusPill status={data.status} />
-          </span>
+          </EntityTitle>
         }
         description={
           data.comment ??
@@ -235,7 +261,7 @@ export function StocktakeDetail({ id }: { id: number }) {
         {open && staff && (
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             <ScanInput ref={scanRef} onCode={handleCode} />
-            {unknown && (
+            {problem && (
               <div
                 role="alert"
                 className="border-destructive/40 bg-destructive/5 flex items-center gap-3 rounded-xl border p-4"
@@ -245,16 +271,36 @@ export function StocktakeDetail({ id }: { id: number }) {
                   aria-hidden="true"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{t("inventory.scan.unknown")}</p>
+                  <p className="font-medium">
+                    {t(
+                      problem.error
+                        ? "inventory.scan.lookupFailed"
+                        : "inventory.scan.unknown",
+                    )}
+                  </p>
+                  {problem.error && (
+                    <p className="text-muted-foreground text-sm">
+                      {problem.error}
+                    </p>
+                  )}
                   <p className="text-muted-foreground font-mono text-sm break-all">
-                    {unknown}
+                    {problem.code}
                   </p>
                 </div>
+                {problem.error && (
+                  <Button
+                    variant="outline"
+                    onClick={() => handleCode(problem.code)}
+                  >
+                    <IconRefresh aria-hidden="true" />
+                    {t("errors.retry")}
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label={t("common.close")}
-                  onClick={() => setUnknown(null)}
+                  onClick={() => setProblem(null)}
                 >
                   <IconX />
                 </Button>
@@ -277,15 +323,17 @@ export function StocktakeDetail({ id }: { id: number }) {
         )}
 
         <dl className="grid grid-cols-3 gap-3">
-          {[
-            [t("inventory.stocktake.countedArticles"), data.items.length],
-            [t("inventory.stocktake.withDifference"), differences.length],
-            [t("inventory.stocktake.notCounted"), data.uncounted.length],
-          ].map(([label, value]) => (
+          {(
+            [
+              [t("inventory.stocktake.countedArticles"), data.items.length],
+              [t("inventory.stocktake.withDifference"), differences.length],
+              [t("inventory.stocktake.notCounted"), data.uncounted.length],
+            ] as const
+          ).map(([label, value]) => (
             <div key={label} className="rounded-xl border p-3">
               <dt className="text-muted-foreground text-xs">{label}</dt>
               <dd className="font-display text-2xl font-semibold tabular-nums">
-                {value}
+                <CompactNumber value={value} />
               </dd>
             </div>
           ))}
@@ -323,7 +371,10 @@ export function StocktakeDetail({ id }: { id: number }) {
                 <TableBody>
                   {data.items.map((item) => (
                     <TableRow key={item.article.id}>
-                      <TableCell className="max-w-64 truncate">
+                      <TableCell
+                        className="max-w-64 truncate"
+                        title={item.article.name}
+                      >
                         <Link
                           href={`/dashboard/articles/${item.article.id}`}
                           className="font-medium hover:underline"
@@ -334,14 +385,17 @@ export function StocktakeDetail({ id }: { id: number }) {
                           {item.article.code}
                         </span>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {item.location}
+                      <TableCell
+                        className="text-muted-foreground max-w-40 truncate"
+                        title={item.location ?? undefined}
+                      >
+                        {item.location ?? <Missing />}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {item.stockAtCount}
+                        {format.number(item.stockAtCount)}
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
-                        {item.counted}
+                        {format.number(item.counted)}
                       </TableCell>
                       <TableCell className="text-right">
                         {item.difference === 0 ? (
@@ -350,9 +404,10 @@ export function StocktakeDetail({ id }: { id: number }) {
                           <Quantity value={item.difference} signed />
                         )}
                       </TableCell>
-                      <TableCell className="text-muted-foreground text-xs">
+                      <TableCell className="text-muted-foreground max-w-40 truncate text-xs">
                         {item.countedBy?.displayName ??
-                          item.countedBy?.userName}
+                          item.countedBy?.userName ??
+                          t("common.unknown")}
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         {open && staff && (
@@ -379,6 +434,11 @@ export function StocktakeDetail({ id }: { id: number }) {
                               size="icon"
                               aria-label={t("inventory.stocktake.remove")}
                               title={t("inventory.stocktake.remove")}
+                              loading={
+                                removeMutation.isPending &&
+                                removeMutation.variables.articleId ===
+                                  item.article.id
+                              }
                               onClick={() =>
                                 removeMutation
                                   .mutateAsync({
@@ -429,14 +489,20 @@ export function StocktakeDetail({ id }: { id: number }) {
                 <TableBody>
                   {data.uncounted.map((row) => (
                     <TableRow key={row.article.id}>
-                      <TableCell className="max-w-64 truncate">
+                      <TableCell
+                        className="max-w-64 truncate"
+                        title={row.article.name}
+                      >
                         {row.article.name}
                         <span className="text-muted-foreground ml-1.5 font-mono text-[11px]">
                           {row.article.code}
                         </span>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {row.location}
+                      <TableCell
+                        className="text-muted-foreground max-w-40 truncate"
+                        title={row.location ?? undefined}
+                      >
+                        {row.location ?? <Missing />}
                       </TableCell>
                       <TableCell className="text-right">
                         <Quantity
@@ -502,12 +568,7 @@ export function StocktakeDetail({ id }: { id: number }) {
           description={t("inventory.stocktake.cancelDescription")}
           confirmLabel={t("inventory.stocktake.cancel")}
           onConfirm={async () => {
-            try {
-              await cancelMutation.mutateAsync({ id });
-            } catch (error) {
-              showInventoryError(t, error);
-              throw error;
-            }
+            await cancelMutation.mutateAsync({ id });
             await reload();
             void utils.stocktake.list.invalidate();
           }}
@@ -555,7 +616,10 @@ function CountCard({
       }}
     >
       <div>
-        <p className="font-display text-lg leading-tight font-semibold">
+        <p
+          className="font-display line-clamp-2 text-lg leading-tight font-semibold wrap-anywhere"
+          title={pending.article.name}
+        >
           {pending.article.name}
         </p>
         <p className="text-muted-foreground font-mono text-xs">
@@ -621,7 +685,7 @@ function CountCard({
           type="button"
           size="lg"
           className="h-12 flex-1"
-          disabled={busy}
+          loading={busy}
           onClick={onSave}
         >
           <IconCheck aria-hidden="true" />

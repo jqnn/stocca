@@ -20,7 +20,6 @@
     "user": "User"
   },
   "table": {
-    "no-results": "No results",
     "actions": "Actions"
   },
   "sidebar": {
@@ -90,5 +89,6 @@
     "REVERSAL": "Reversal"
   },
   "edit": "Edit",
-  "back": "Back"
+  "back": "Back",
+  "notSet": "Not set"
 }

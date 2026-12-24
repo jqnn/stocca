@@ -35,6 +35,7 @@ import {
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { UserAvatar } from "~/components/user-avatar";
+import { showInventoryError } from "~/components/inventory/errors";
 import { api } from "~/trpc/react";
 
 export function SidebarUser({ session }: { session: Session | null }) {
@@ -48,7 +49,12 @@ export function SidebarUser({ session }: { session: Session | null }) {
       utils.profile.get.setData(undefined, (old) =>
         old ? { ...old, lowStockDigest: enabled } : old,
       ),
-    onError: () => void utils.profile.get.invalidate(),
+    onError: (error, { enabled }) => {
+      utils.profile.get.setData(undefined, (old) =>
+        old ? { ...old, lowStockDigest: !enabled } : old,
+      );
+      showInventoryError(t, error);
+    },
   });
   if (!session) return;
 
@@ -65,7 +71,7 @@ export function SidebarUser({ session }: { session: Session | null }) {
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <UserAvatar name={name} image={session.user.image} />
-              <span className="grid flex-1 text-left text-sm leading-tight">
+              <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">{name}</span>
                 {userName && userName !== name && (
                   <span className="text-muted-foreground truncate text-xs">

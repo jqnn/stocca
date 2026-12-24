@@ -16,10 +16,10 @@ import {
 } from "@tabler/icons-react";
 import { WarehouseRole } from "@prisma/client";
 import { api, type RouterOutputs } from "~/trpc/react";
-import { PageHeader } from "~/components/ui/site-header";
+import { EntityTitle, PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Skeleton } from "~/components/ui/skeleton";
+import { DetailView } from "~/components/states/detail-view";
 import { EmptyState } from "~/components/ui/empty-state";
 import {
   Table,
@@ -55,9 +55,52 @@ type Kit = RouterOutputs["kit"]["get"];
 
 export function KitDetail({ id }: { id: number }) {
   const t = useTranslations();
+  const query = api.kit.get.useQuery({ id });
+
+  return (
+    <DetailView
+      query={query}
+      back={{ href: "/dashboard/kits", label: t("common.sidebar.kits") }}
+      errorTitle={t("errors.load.kit")}
+      aside
+    >
+      {(data) => <LoadedKit kit={data} />}
+    </DetailView>
+  );
+}
+
+function LoadedKit({ kit }: { kit: Kit }) {
+  const { id } = kit;
+  const t = useTranslations();
   const utils = api.useUtils();
-  const { data: kit } = api.kit.get.useQuery({ id });
-  const setItem = api.kit.setItem.useMutation();
+  const setItem = api.kit.setItem.useMutation({
+    // a changed quantity shows right away and is taken back if saving fails;
+    // removing an article waits for the server
+    onMutate: async ({ articleId, quantity }) => {
+      await utils.kit.get.cancel({ id });
+      const previous = utils.kit.get.getData({ id });
+      if (quantity > 0) {
+        utils.kit.get.setData({ id }, (old) =>
+          old
+            ? {
+                ...old,
+                items: old.items.map((item) =>
+                  item.article.id === articleId ? { ...item, quantity } : item,
+                ),
+              }
+            : old,
+        );
+      }
+      return { previous };
+    },
+    onError: (error, _input, context) => {
+      if (context?.previous) {
+        utils.kit.get.setData({ id }, context.previous);
+      }
+      showInventoryError(t, error);
+    },
+    onSettled: () => reload(),
+  });
   const setActive = api.kit.setActive.useMutation();
   const [editOpen, setEditOpen] = React.useState(false);
   const [labelOpen, setLabelOpen] = React.useState(false);
@@ -69,30 +112,28 @@ export function KitDetail({ id }: { id: number }) {
     void utils.kit.list.invalidate();
   }, [utils, id]);
 
-  if (!kit) return <Skeleton className="h-96 w-full rounded-xl" />;
-
   const bookable = kit.warehouses.filter((warehouse) =>
     hasWarehouseRole(warehouse.role, WarehouseRole.STAFF),
   );
   const saveItem = (articleId: number, quantity: number) =>
-    setItem
-      .mutateAsync({ kitId: id, articleId, quantity })
-      .then(reload)
-      .catch((error: unknown) => showInventoryError(t, error));
+    setItem.mutate({ kitId: id, articleId, quantity });
+  const removing =
+    setItem.isPending && setItem.variables.quantity === 0
+      ? setItem.variables.articleId
+      : null;
 
   return (
     <>
       <PageHeader
         back={{ href: "/dashboard/kits", label: t("common.sidebar.kits") }}
         title={
-          <span className="flex flex-wrap items-center gap-2">
-            {kit.name}
+          <EntityTitle name={kit.name}>
             {!kit.active && (
               <StatusPill tone="muted">
                 {t("inventory.articles.inactive")}
               </StatusPill>
             )}
-          </span>
+          </EntityTitle>
         }
         description={kit.description}
         actions={
@@ -154,14 +195,16 @@ export function KitDetail({ id }: { id: number }) {
               {kit.warehouses.map((warehouse) => (
                 <li
                   key={warehouse.id}
-                  className="flex items-center justify-between px-3 py-2"
+                  className="flex items-center justify-between gap-3 px-3 py-2"
                 >
-                  <span>{warehouse.name}</span>
+                  <span className="min-w-0 truncate" title={warehouse.name}>
+                    {warehouse.name}
+                  </span>
                   <span
                     className={
                       warehouse.kits === 0
-                        ? "text-destructive font-medium tabular-nums"
-                        : "tabular-nums"
+                        ? "text-destructive shrink-0 font-medium tabular-nums"
+                        : "shrink-0 tabular-nums"
                     }
                   >
                     {t("inventory.kits.kitsCount", { count: warehouse.kits })}
@@ -189,7 +232,7 @@ export function KitDetail({ id }: { id: number }) {
                 const existing = kit.items.find(
                   (item) => item.article.id === article.id,
                 );
-                void saveItem(article.id, (existing?.quantity ?? 0) + 1);
+                saveItem(article.id, (existing?.quantity ?? 0) + 1);
               }}
             />
           )}
@@ -216,7 +259,10 @@ export function KitDetail({ id }: { id: number }) {
                 <TableBody>
                   {kit.items.map((item) => (
                     <TableRow key={item.article.id}>
-                      <TableCell className="max-w-72 truncate">
+                      <TableCell
+                        className="max-w-72 truncate"
+                        title={item.article.name}
+                      >
                         <Link
                           href={`/dashboard/articles/${item.article.id}`}
                           className="font-medium hover:underline"
@@ -240,7 +286,7 @@ export function KitDetail({ id }: { id: number }) {
                             value={item.quantity}
                             label={t("inventory.kits.perKit")}
                             onCommit={(quantity) =>
-                              void saveItem(item.article.id, quantity)
+                              saveItem(item.article.id, quantity)
                             }
                           />
                         ) : (
@@ -257,7 +303,8 @@ export function KitDetail({ id }: { id: number }) {
                             size="icon"
                             aria-label={t("inventory.kits.removeArticle")}
                             title={t("inventory.kits.removeArticle")}
-                            onClick={() => void saveItem(item.article.id, 0)}
+                            loading={removing === item.article.id}
+                            onClick={() => saveItem(item.article.id, 0)}
                           >
                             <IconTrash />
                           </Button>

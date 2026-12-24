@@ -40,8 +40,7 @@
       "system": "System",
       "catalog": "Katalog"
     },
-    "empty": "Noch keine Einträge. Ereignisse werden ab jetzt protokolliert.",
-    "noMatches": "Keine Einträge passen zum Filter.",
+    "empty": "Noch keine Einträge",
     "loadMore": "Mehr laden",
     "someone": "Jemand",
     "unknown": "unbekannt",
@@ -87,7 +86,8 @@
       "WEBHOOK_CREATED": "<b>{actor}</b> hat den Webhook <b>{target}</b> angelegt",
       "WEBHOOK_UPDATED": "<b>{actor}</b> hat den Webhook <b>{target}</b> bearbeitet",
       "WEBHOOK_DELETED": "<b>{actor}</b> hat den Webhook <b>{target}</b> gelöscht"
-    }
+    },
+    "emptyHint": "Anmeldungen und Änderungen werden ab jetzt hier protokolliert."
   },
   "settings": {
     "title": "Einstellungen",
@@ -138,7 +138,14 @@
       "counts": "{found} gefunden · {created} angelegt · {updated} aktualisiert · {missing} nicht mehr im Verzeichnis · {skipped} übersprungen",
       "error": "Fehlgeschlagen: {message}",
       "neverDeletes": "Eine Synchronisation löscht nie Benutzer; Konten, die im Verzeichnis fehlen, werden nur gezählt.",
-      "unsavedHint": "Speichere zuerst deine Änderungen: „Jetzt synchronisieren“ verwendet die gespeicherten Einstellungen."
+      "unsavedHint": "Speichere zuerst deine Änderungen: „Jetzt synchronisieren“ verwendet die gespeicherten Einstellungen.",
+      "syncPartial": "{ok} von {total} Verzeichnissen synchronisiert, {failed, plural, one {# ist fehlgeschlagen} other {# sind fehlgeschlagen}}",
+      "syncPartialHint": "Die übrigen Benutzer sind aktuell. Versuche es in den Einstellungen für das betroffene Verzeichnis erneut.",
+      "retry": "Erneut versuchen",
+      "retryLabel": "{name} erneut synchronisieren",
+      "progress": "Verzeichnis {current} von {total}: {name}",
+      "progressUsers": "{done} von {total} Konten abgeglichen",
+      "progressReading": "Konten werden gelesen …"
     },
     "audit": {
       "title": "Audit-Log",
@@ -297,7 +304,7 @@
     },
     "showAll": "Schlüssel aller Benutzer",
     "empty": "Noch keine API-Schlüssel",
-    "emptyHint": "Lege einen Schlüssel an, um stocca z. B. an ein Ticketsystem anzubinden.",
+    "emptyHint": "Mit einem Schlüssel greifen Skripte und andere Programme auf die REST-API zu.",
     "disabled": "Die REST-API ist ausgeschaltet; Anfragen werden abgelehnt.",
     "openSettings": "In den Einstellungen einschalten",
     "usage": "Schicke den Schlüssel im Authorization-Header mit. Höchstens {limit, plural, =0 {unbegrenzt viele Anfragen} other {# Anfragen pro Minute}}. Alle Endpunkte stehen in docs/API.md.",
@@ -361,6 +368,11 @@
     "deleteTitle": "Webhook „{name}“ löschen?",
     "deleteDescription": "Es werden keine Ereignisse mehr an diese URL gesendet.",
     "empty": "Noch keine Webhooks",
-    "emptyHint": "Lege einen Webhook an, um z. B. Unterschreitungen des Mindestbestands in einem Teams-Kanal zu sehen."
+    "emptyHint": "Ein Webhook meldet Buchungen oder knappe Bestände an Teams, Slack oder ein eigenes System.",
+    "delivered": "Zugestellt"
+  },
+  "attention": {
+    "directories": "{count, plural, one {# Verzeichnis wurde} other {# Verzeichnisse wurden}} zuletzt nicht synchronisiert",
+    "webhooks": "{count, plural, one {# Webhook konnte} other {# Webhooks konnten}} zuletzt nicht zugestellt werden"
   }
 }

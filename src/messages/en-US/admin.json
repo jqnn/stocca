@@ -40,8 +40,7 @@
       "system": "System",
       "catalog": "Catalog"
     },
-    "empty": "No entries yet. Events are recorded from now on.",
-    "noMatches": "No entries match the filter.",
+    "empty": "No entries yet",
     "loadMore": "Load more",
     "someone": "Someone",
     "unknown": "unknown",
@@ -87,7 +86,8 @@
       "WEBHOOK_CREATED": "<b>{actor}</b> added the webhook <b>{target}</b>",
       "WEBHOOK_UPDATED": "<b>{actor}</b> edited the webhook <b>{target}</b>",
       "WEBHOOK_DELETED": "<b>{actor}</b> deleted the webhook <b>{target}</b>"
-    }
+    },
+    "emptyHint": "Sign-ins and changes are logged here from now on."
   },
   "settings": {
     "title": "Settings",
@@ -138,7 +138,14 @@
       "counts": "{found} found · {created} created · {updated} updated · {missing} no longer in the directory · {skipped} skipped",
       "error": "Failed: {message}",
       "neverDeletes": "Users are never deleted by a sync; accounts missing from the directory are only counted.",
-      "unsavedHint": "Save your changes first: \"Sync now\" uses the saved settings."
+      "unsavedHint": "Save your changes first: \"Sync now\" uses the saved settings.",
+      "syncPartial": "{ok} of {total} directories synced, {failed, plural, one {# failed} other {# failed}}",
+      "syncPartialHint": "All other users are up to date. Retry the affected directory in the settings.",
+      "retry": "Try again",
+      "retryLabel": "Sync {name} again",
+      "progress": "Directory {current} of {total}: {name}",
+      "progressUsers": "{done} of {total} accounts checked",
+      "progressReading": "Reading accounts …"
     },
     "audit": {
       "title": "Audit log",
@@ -297,7 +304,7 @@
     },
     "showAll": "Keys of all users",
     "empty": "No API keys yet",
-    "emptyHint": "Create a key to connect stocca to, for example, a ticket system.",
+    "emptyHint": "A key lets scripts and other programs use the REST API.",
     "disabled": "The REST API is switched off; requests are rejected.",
     "openSettings": "Enable it in the settings",
     "usage": "Send the key in the Authorization header. At most {limit, plural, =0 {unlimited requests} other {# requests per minute}}. All endpoints are listed in docs/API.md.",
@@ -361,6 +368,11 @@
     "deleteTitle": "Delete the webhook “{name}”?",
     "deleteDescription": "No more events will be sent to this URL.",
     "empty": "No webhooks yet",
-    "emptyHint": "Create a webhook to see, for example, low stock in a Teams channel."
+    "emptyHint": "A webhook reports bookings or low stock to Teams, Slack or your own system.",
+    "delivered": "Delivered"
+  },
+  "attention": {
+    "directories": "{count, plural, one {# directory} other {# directories}} failed to sync last time",
+    "webhooks": "{count, plural, one {# webhook} other {# webhooks}} could not be delivered last time"
   }
 }

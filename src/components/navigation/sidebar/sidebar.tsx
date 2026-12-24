@@ -1,26 +1,8 @@
 "use client";
 
 import * as React from "react";
-import {
-  IconBarcode,
-  IconBuildingWarehouse,
-  IconCalendarEvent,
-  IconCategory,
-  IconClipboardList,
-  IconHistory,
-  IconHome,
-  IconKey,
-  IconLayoutDashboard,
-  IconLock,
-  IconPackage,
-  IconPackages,
-  IconSettings,
-  IconShoppingCart,
-  IconStack2,
-  IconUsers,
-  IconWebhook,
-} from "@tabler/icons-react";
 
+import { NAV_ITEMS } from "~/components/navigation/sidebar/nav-items";
 import { SidebarItems } from "~/components/navigation/sidebar/sidebar-items";
 import { SidebarUser } from "~/components/navigation/sidebar/sidebar-user";
 import {
@@ -43,102 +25,10 @@ import {
   SidebarDatabaseNotice,
 } from "~/components/navigation/sidebar/sidebar-database-notice";
 import { useDemo } from "~/context/DemoProvider";
+import { api } from "~/trpc/react";
 
-const data = {
-  navMain: [
-    {
-      title: "common.sidebar.home",
-      url: "/dashboard/home",
-      icon: IconHome,
-    },
-    {
-      title: "common.sidebar.scan",
-      url: "/dashboard/scan",
-      icon: IconBarcode,
-    },
-  ],
-  navInventory: [
-    {
-      title: "common.sidebar.articles",
-      url: "/dashboard/articles",
-      icon: IconPackage,
-    },
-    {
-      title: "common.sidebar.kits",
-      url: "/dashboard/kits",
-      icon: IconPackages,
-    },
-    {
-      title: "common.sidebar.stock",
-      url: "/dashboard/stock",
-      icon: IconStack2,
-    },
-    {
-      title: "common.sidebar.bookings",
-      url: "/dashboard/bookings",
-      icon: IconHistory,
-    },
-    {
-      title: "common.sidebar.reorder",
-      url: "/dashboard/reorder",
-      icon: IconShoppingCart,
-    },
-    {
-      title: "common.sidebar.reservations",
-      url: "/dashboard/reservations",
-      icon: IconCalendarEvent,
-    },
-    {
-      title: "common.sidebar.stocktakes",
-      url: "/dashboard/stocktakes",
-      icon: IconClipboardList,
-    },
-  ],
-  navOrganisation: [
-    {
-      title: "common.sidebar.warehouses",
-      url: "/dashboard/warehouses",
-      icon: IconBuildingWarehouse,
-    },
-    {
-      title: "common.sidebar.categories",
-      url: "/dashboard/categories",
-      icon: IconCategory,
-    },
-    {
-      title: "common.sidebar.apiKeys",
-      url: "/dashboard/api-keys",
-      icon: IconKey,
-    },
-  ],
-  navAdmin: [
-    {
-      title: "common.sidebar.overview",
-      url: "/dashboard/overview",
-      icon: IconLayoutDashboard,
-    },
-    {
-      title: "common.sidebar.users",
-      url: "/dashboard/users",
-      icon: IconUsers,
-    },
-    {
-      title: "common.sidebar.authMethods",
-      url: "/dashboard/authentication",
-      icon: IconLock,
-    },
-    {
-      title: "common.sidebar.webhooks",
-      url: "/dashboard/webhooks",
-      icon: IconWebhook,
-    },
-    {
-      title: "common.sidebar.settings",
-      url: "/dashboard/settings",
-      icon: IconSettings,
-    },
-  ],
-} as const;
+/** Background jobs fail while nobody clicks anything, so ask now and then. */
+const ATTENTION_POLL_MS = 5 * 60_000;
 
 export function SidebarComponent({
   role,
@@ -152,10 +42,25 @@ export function SidebarComponent({
   const t = useTranslations();
   const { data: session } = useSession();
   const demo = useDemo();
+  const isAdmin = role == "ADMINISTRATOR";
+  const { data: attention } = api.admin.attention.useQuery(undefined, {
+    enabled: isAdmin,
+    refetchInterval: ATTENTION_POLL_MS,
+  });
   // The dashboard layout only renders for signed-in users.
   if (!session) return null;
 
-  const isAdmin = role == "ADMINISTRATOR";
+  const warnings: Record<string, string> = {};
+  if (attention?.directories) {
+    warnings["/dashboard/settings"] = t("admin.attention.directories", {
+      count: attention.directories,
+    });
+  }
+  if (attention?.webhooks) {
+    warnings["/dashboard/webhooks"] = t("admin.attention.webhooks", {
+      count: attention.webhooks,
+    });
+  }
 
   return (
     <Sidebar collapsible="offcanvas" {...props}>
@@ -178,17 +83,21 @@ export function SidebarComponent({
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarItems items={data.navMain} />
+        <SidebarItems items={NAV_ITEMS.navMain} />
         <SidebarItems
           title={"common.sidebar.inventory"}
-          items={data.navInventory}
+          items={NAV_ITEMS.navInventory}
         />
         <SidebarItems
           title={"common.sidebar.organisation"}
-          items={data.navOrganisation}
+          items={NAV_ITEMS.navOrganisation}
         />
         {isAdmin && (
-          <SidebarItems title={"common.sidebar.admin"} items={data.navAdmin} />
+          <SidebarItems
+            title={"common.sidebar.admin"}
+            items={NAV_ITEMS.navAdmin}
+            warnings={warnings}
+          />
         )}
       </SidebarContent>
       <SidebarFooter>

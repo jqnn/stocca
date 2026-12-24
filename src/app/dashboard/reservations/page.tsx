@@ -5,8 +5,10 @@ import { ReservationsView } from "~/app/dashboard/reservations/reservations-view
 
 export default async function Page() {
   const t = await getTranslations();
-  void api.profile.get.prefetch();
-  void api.warehouse.list.prefetch({});
+  await Promise.all([
+    api.profile.get.prefetch(),
+    api.warehouse.list.prefetch({}),
+  ]);
   return (
     <>
       <SiteHeader>

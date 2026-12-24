@@ -30,7 +30,8 @@ export function WarehouseSelect({
   const t = useTranslations("inventory");
   return (
     <Select
-      value={value === null ? "all" : String(value)}
+      // without an "all" entry nothing chosen shows the placeholder
+      value={value === null ? (all ? "all" : "") : String(value)}
       onValueChange={(next) => onChange(next === "all" ? null : Number(next))}
     >
       <SelectTrigger

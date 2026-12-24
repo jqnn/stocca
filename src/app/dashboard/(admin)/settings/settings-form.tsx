@@ -5,12 +5,16 @@ import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { Loader2Icon } from "lucide-react";
 import { Role } from "@prisma/client";
 import { api } from "~/trpc/react";
-import { Form } from "~/components/ui/form";
+import { Form, VALIDATION_MODE } from "~/components/ui/form";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
+import { DataView } from "~/components/states/data-view";
+import { TextSkeleton } from "~/components/states/skeletons";
+import { FormAlert } from "~/components/forms/form-alert";
+import { inventoryErrorMessage } from "~/components/inventory/errors";
+import { describeError } from "~/lib/load-error";
 import { createZodErrorMap } from "~/components/forms/error-map";
 import {
   BARCODE_PREFIX_MAX,
@@ -25,8 +29,7 @@ import {
   WEB_RATE_LIMIT_MIN_PER_MINUTE,
   type Settings,
 } from "~/lib/settings";
-import { beautifyRole, showErrorToast, showToast } from "~/lib/utils";
-import { isDemoRestrictedError } from "~/lib/demo";
+import { beautifyRole, showToast } from "~/lib/utils";
 import { useDemo } from "~/context/DemoProvider";
 import { Panel, Section } from "~/app/dashboard/(admin)/overview/section";
 import {
@@ -41,18 +44,62 @@ import { AuditRetentionStatus } from "~/app/dashboard/(admin)/settings/audit-ret
 import { DatabaseSettings } from "~/app/dashboard/(admin)/settings/database-settings";
 
 export function SettingsForm() {
-  const { data } = api.settings.get.useQuery();
+  const t = useTranslations();
+  const settings = api.settings.get.useQuery();
 
-  if (!data) {
-    return (
-      <div className="flex flex-col gap-10" aria-busy="true">
-        {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="h-48 w-full rounded-xl" />
-        ))}
+  return (
+    <DataView
+      query={settings}
+      errorTitle={t("errors.load.settings")}
+      skeleton={<SettingsSkeleton />}
+    >
+      {(data) => <LoadedSettingsForm settings={data} />}
+    </DataView>
+  );
+}
+
+/** The first sections with their real headings; only the values are missing. */
+function SettingsSkeleton() {
+  const t = useTranslations("admin.settings");
+  const setting = (label: string, hint: string) => (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-muted-foreground mt-0.5 text-sm">{hint}</p>
       </div>
-    );
-  }
-  return <LoadedSettingsForm settings={data} />;
+      <Skeleton className="h-9 w-full sm:w-56" />
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-10" aria-busy="true">
+      <Section title={t("users.title")} description={t("users.description")}>
+        <Panel>
+          {setting(t("users.defaultRole"), t("users.defaultRoleHint"))}
+        </Panel>
+      </Section>
+      <Section
+        title={t("warehouses.title")}
+        description={t("warehouses.description")}
+      >
+        <Panel>
+          {setting(
+            t("warehouses.creationRole"),
+            t("warehouses.creationRoleHint"),
+          )}
+        </Panel>
+      </Section>
+      <Section
+        title={t("directory.title")}
+        description={t("directory.description")}
+      >
+        <Panel className="flex flex-col gap-6">
+          <TextSkeleton className="w-72" />
+          <TextSkeleton className="w-64" />
+          <TextSkeleton className="w-56" />
+        </Panel>
+      </Section>
+    </div>
+  );
 }
 
 function LoadedSettingsForm({ settings }: { settings: Settings }) {
@@ -63,11 +110,12 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
   const demo = useDemo() !== null;
 
   const form = useForm<Settings>({
+    ...VALIDATION_MODE,
     resolver: zodResolver(settingsSchema, { errorMap }),
     defaultValues: settings,
   });
   const { control } = form;
-  const { isDirty, isSubmitting } = form.formState;
+  const { isDirty, isSubmitting, errors } = form.formState;
   const values = useWatch({ control });
 
   const update = api.settings.update.useMutation({
@@ -78,10 +126,9 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
       showToast(t("admin.settings.saved"));
     },
     onError: (error) =>
-      showErrorToast(
-        t,
-        isDemoRestrictedError(error) ? "demo.restricted" : undefined,
-      ),
+      form.setError("root", {
+        message: inventoryErrorMessage(t, error) ?? describeError(t, error),
+      }),
   });
 
   const onSubmit = form.handleSubmit(async (next) => {
@@ -405,6 +452,10 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
             "bg-background/90 supports-[backdrop-filter]:bg-background/75 sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t px-4 py-3 backdrop-blur lg:-mx-8 lg:px-8"
           }
         >
+          {/* this bar is always in view, the top of the long form is not */}
+          <div className="w-full empty:hidden">
+            {errors.root && <FormAlert message={errors.root.message} />}
+          </div>
           <p
             role="status"
             className="text-muted-foreground mr-auto text-sm empty:hidden"
@@ -419,11 +470,8 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
           >
             {t("admin.settings.discard")}
           </Button>
-          <Button type="submit" disabled={!isDirty || isSubmitting}>
-            {isSubmitting && (
-              <Loader2Icon className="animate-spin" aria-hidden="true" />
-            )}
-            {isSubmitting ? t("forms.submitting") : t("admin.settings.save")}
+          <Button type="submit" loading={isSubmitting} disabled={!isDirty}>
+            {t("admin.settings.save")}
           </Button>
         </div>
       </form>

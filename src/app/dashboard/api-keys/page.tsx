@@ -6,7 +6,7 @@ import { ApiKeysView } from "~/app/dashboard/api-keys/api-keys-view";
 
 export default async function Page() {
   const t = await getTranslations();
-  void api.apiKey.list.prefetch({ all: false });
+  await api.apiKey.list.prefetch({ all: false });
   const origin = await getPublicOrigin();
   return (
     <>

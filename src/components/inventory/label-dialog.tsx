@@ -15,6 +15,7 @@ import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { api } from "~/trpc/react";
 import type { LabelFormat } from "~/lib/validators";
+import { showInventoryError } from "~/components/inventory/errors";
 import { cn } from "~/lib/utils";
 import { labelUrl } from "~/components/inventory/labels";
 
@@ -37,11 +38,13 @@ export function LabelDialog({
   onPrinted?: () => void;
 }) {
   const t = useTranslations("inventory.labels");
+  const tAll = useTranslations();
   const layout = api.article.labelLayout.useQuery(undefined, {
     enabled: open,
   });
   const mark = api.article.markLabelsPrinted.useMutation({
     onSuccess: () => onPrinted?.(),
+    onError: (error) => showInventoryError(tAll, error),
   });
   const [format, setFormat] = React.useState<LabelFormat>("sheet");
   const [start, setStart] = React.useState(1);

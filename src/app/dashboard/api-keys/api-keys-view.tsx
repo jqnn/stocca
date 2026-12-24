@@ -12,7 +12,8 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
 import { EmptyState } from "~/components/ui/empty-state";
-import { ListSkeleton } from "~/components/list-toolbar";
+import { DataView } from "~/components/states/data-view";
+import { TableSkeleton } from "~/components/states/skeletons";
 import {
   Dialog,
   DialogContent,
@@ -47,7 +48,11 @@ export function ApiKeysView({ baseUrl }: { baseUrl: string }) {
   const [created, setCreated] = React.useState<string | null>(null);
   const [revoking, setRevoking] = React.useState<ApiKeyRow | null>(null);
   const utils = api.useUtils();
-  const { data, status } = api.apiKey.list.useQuery({ all });
+  const list = api.apiKey.list.useQuery(
+    { all },
+    { placeholderData: (previous) => previous },
+  );
+  const { data } = list;
   const revoke = api.apiKey.revoke.useMutation({
     onSuccess: () => utils.apiKey.list.invalidate(),
   });
@@ -61,6 +66,19 @@ export function ApiKeysView({ baseUrl }: { baseUrl: string }) {
         : "active";
   const dateTime = (value: Date) =>
     format.dateTime(value, { dateStyle: "medium", timeStyle: "short" });
+
+  const head = (
+    <TableRow className="hover:bg-transparent">
+      <TableHead>{t("admin.apiKeys.name")}</TableHead>
+      <TableHead>{t("admin.apiKeys.key")}</TableHead>
+      {all && <TableHead>{t("admin.apiKeys.owner")}</TableHead>}
+      <TableHead>{t("admin.apiKeys.access")}</TableHead>
+      <TableHead>{t("admin.apiKeys.created")}</TableHead>
+      <TableHead>{t("admin.apiKeys.lastUsed")}</TableHead>
+      <TableHead>{t("admin.apiKeys.expires")}</TableHead>
+      <TableHead />
+    </TableRow>
+  );
 
   return (
     <>
@@ -112,86 +130,107 @@ export function ApiKeysView({ baseUrl }: { baseUrl: string }) {
         </div>
       )}
 
-      {status === "pending" ? (
-        <ListSkeleton />
-      ) : !data || data.keys.length === 0 ? (
-        <EmptyState
-          icon={<IconKey />}
-          title={t("admin.apiKeys.empty")}
-          description={t("admin.apiKeys.emptyHint")}
-        />
-      ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>{t("admin.apiKeys.name")}</TableHead>
-                <TableHead>{t("admin.apiKeys.key")}</TableHead>
-                {all && <TableHead>{t("admin.apiKeys.owner")}</TableHead>}
-                <TableHead>{t("admin.apiKeys.access")}</TableHead>
-                <TableHead>{t("admin.apiKeys.created")}</TableHead>
-                <TableHead>{t("admin.apiKeys.lastUsed")}</TableHead>
-                <TableHead>{t("admin.apiKeys.expires")}</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.keys.map((key) => {
-                const state = stateOf(key);
-                return (
-                  <TableRow
-                    key={key.id}
-                    className={state === "active" ? undefined : "opacity-60"}
-                  >
-                    <TableCell className="font-medium">{key.name}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {key.prefix}…
-                    </TableCell>
-                    {all && (
-                      <TableCell>
-                        {key.user.displayName ?? key.user.userName}
+      <DataView
+        query={list}
+        errorTitle={t("errors.load.apiKeys")}
+        skeleton={
+          <TableSkeleton
+            rows={3}
+            head={head}
+            cells={[
+              { width: "w-32" },
+              { width: "w-24" },
+              ...(all ? [{ width: "w-24" }] : []),
+              { width: "w-20" },
+              { width: "w-28" },
+              { width: "w-28" },
+              { width: "w-28" },
+              { shape: "button", width: "w-20", align: "right" },
+            ]}
+          />
+        }
+        isEmpty={({ keys }) => keys.length === 0}
+        empty={
+          <EmptyState
+            icon={<IconKey />}
+            title={t("admin.apiKeys.empty")}
+            description={t("admin.apiKeys.emptyHint")}
+            action={
+              <Button onClick={() => setCreateOpen(true)}>
+                <IconPlus aria-hidden="true" />
+                {t("admin.apiKeys.new")}
+              </Button>
+            }
+          />
+        }
+      >
+        {({ keys }) => (
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>{head}</TableHeader>
+              <TableBody>
+                {keys.map((key) => {
+                  const state = stateOf(key);
+                  return (
+                    <TableRow
+                      key={key.id}
+                      className={state === "active" ? undefined : "opacity-60"}
+                    >
+                      <TableCell
+                        className="max-w-60 truncate font-medium"
+                        title={key.name}
+                      >
+                        {key.name}
                       </TableCell>
-                    )}
-                    <TableCell>
-                      {key.readOnly
-                        ? t("admin.apiKeys.readOnly")
-                        : t("admin.apiKeys.readWrite")}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {dateTime(key.createdAt)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {key.lastUsedAt
-                        ? dateTime(key.lastUsedAt)
-                        : t("admin.apiKeys.never")}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {key.expiresAt
-                        ? dateTime(key.expiresAt)
-                        : t("admin.apiKeys.noExpiry")}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {state === "active" ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setRevoking(key)}
-                        >
-                          {t("admin.apiKeys.revoke")}
-                        </Button>
-                      ) : (
-                        <StatusPill tone="muted">
-                          {t(`admin.apiKeys.states.${state}`)}
-                        </StatusPill>
+                      <TableCell className="font-mono text-xs">
+                        {key.prefix}…
+                      </TableCell>
+                      {all && (
+                        <TableCell className="max-w-48 truncate">
+                          {key.user.displayName ?? key.user.userName}
+                        </TableCell>
                       )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+                      <TableCell>
+                        {key.readOnly
+                          ? t("admin.apiKeys.readOnly")
+                          : t("admin.apiKeys.readWrite")}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {dateTime(key.createdAt)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {key.lastUsedAt
+                          ? dateTime(key.lastUsedAt)
+                          : t("admin.apiKeys.never")}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {key.expiresAt
+                          ? dateTime(key.expiresAt)
+                          : t("admin.apiKeys.noExpiry")}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {state === "active" ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRevoking(key)}
+                          >
+                            {t("admin.apiKeys.revoke")}
+                          </Button>
+                        ) : (
+                          <StatusPill tone="muted">
+                            {t(`admin.apiKeys.states.${state}`)}
+                          </StatusPill>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </DataView>
 
       {createOpen && (
         <CreateApiKeyDialog
@@ -214,13 +253,8 @@ export function ApiKeysView({ baseUrl }: { baseUrl: string }) {
           confirmLabel={t("admin.apiKeys.revoke")}
           destructive
           onConfirm={async () => {
-            try {
-              await revoke.mutateAsync({ id: revoking.id });
-              showToast(t("admin.apiKeys.revoked"));
-            } catch (error) {
-              showErrorToast(t);
-              throw error;
-            }
+            await revoke.mutateAsync({ id: revoking.id });
+            showToast(t("admin.apiKeys.revoked"));
           }}
         />
       )}

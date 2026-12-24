@@ -9,7 +9,6 @@ import { DataTable } from "~/components/table/data-table";
 import { ConfirmDeleteDialog } from "~/components/dialogs/delete-dialog";
 import { textColumn, dataColumn } from "~/components/table/table";
 import TableActions from "~/components/table/table-actions";
-import Spinner from "~/components/ui/spinner";
 import { useTranslations } from "next-intl";
 
 type AuthMethodRow = RouterOutputs["authMethod"]["findAll"][number];
@@ -19,7 +18,7 @@ export default function AuthenticationMethodsTable() {
   const utils = api.useUtils();
   const [createOpen, setCreateOpen] = React.useState<boolean>(false);
   const [deleteId, setDeleteId] = React.useState<number | null>(null);
-  const { data, status } = api.authMethod.findAll.useQuery();
+  const methods = api.authMethod.findAll.useQuery();
   const deleteMutation = api.authMethod.delete.useMutation();
 
   const columns = React.useMemo<ColumnDef<AuthMethodRow>[]>(
@@ -37,13 +36,16 @@ export default function AuthenticationMethodsTable() {
     [t],
   );
 
-  if (status !== "success") {
-    return <Spinner />;
-  }
-
   return (
     <DataTable
-      data={data}
+      query={methods}
+      errorTitle={t("errors.load.authMethods")}
+      skeleton={[
+        { width: "w-32" },
+        { width: "w-14" },
+        { width: "w-6" },
+        { shape: "icon", width: "w-9", align: "right" },
+      ]}
       columns={columns}
       title={t("common.sidebar.authMethods")}
       description={t("user.admin.authMethods")}

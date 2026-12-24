@@ -162,11 +162,9 @@ export function LoginForm({
           type="submit"
           size="lg"
           className="mt-1 h-10 w-full"
+          loading={pending === ""}
           disabled={pending !== null}
         >
-          {pending === "" && (
-            <Loader2Icon className="animate-spin" aria-hidden="true" />
-          )}
           {t("submit")}
         </Button>
       </form>

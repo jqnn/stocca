@@ -2,6 +2,7 @@ import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { ButtonSpinner } from "~/components/ui/button-spinner";
 import { cn } from "~/lib/utils";
 
 const buttonVariants = cva(
@@ -35,17 +36,30 @@ const buttonVariants = cva(
   },
 );
 
+/** Hides label and icon but keeps their space, so the button cannot jump. */
+const LOADING_CLASSES =
+  "relative disabled:opacity-80 [-webkit-text-fill-color:transparent] [&>*:not([data-slot=button-spinner])]:invisible";
+
 function Button({
   className,
   variant,
   size,
   asChild = false,
+  loading = false,
+  disabled,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
+    /**
+     * The click is being processed: shows a spinner in place of the label, at
+     * the same width, and ignores further clicks. Not with `asChild`.
+     */
+    loading?: boolean;
   }) {
   const Comp = asChild ? Slot : "button";
+  const busy = loading && !asChild;
 
   return (
     <Comp
@@ -53,9 +67,21 @@ function Button({
       className={cn(
         "hover:cursor-pointer",
         buttonVariants({ variant, size, className }),
+        busy && LOADING_CLASSES,
       )}
+      disabled={busy || disabled}
+      aria-busy={busy || undefined}
       {...props}
-    />
+    >
+      {busy ? (
+        <>
+          {children}
+          <ButtonSpinner />
+        </>
+      ) : (
+        children
+      )}
+    </Comp>
   );
 }
 

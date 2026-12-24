@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   type DefaultValues,
@@ -20,15 +19,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { Form } from "~/components/ui/form";
+import { Form, VALIDATION_MODE } from "~/components/ui/form";
+import { FormAlert } from "~/components/forms/form-alert";
 import { createZodErrorMap } from "~/components/forms/error-map";
-import { isDemoRestrictedError } from "~/lib/demo";
+import { inventoryErrorMessage } from "~/components/inventory/errors";
+import { describeError } from "~/lib/load-error";
 import { useDemo } from "~/context/DemoProvider";
 import { cn } from "~/lib/utils";
 
 /**
  * Throw from `onSubmit` to show a specific (already translated) message as
- * the form's root error. Any other thrown error shows a generic message.
+ * the form's root error. Any other thrown error is explained by its kind.
  */
 export class FormSubmitError extends Error {
   constructor(message: string) {
@@ -98,6 +99,7 @@ export function FormDialog<TInput extends FieldValues, TOutput>({
   const demoBlocked = useDemo() !== null && disabledInDemo;
 
   const form = useForm<TInput, unknown, TOutput>({
+    ...VALIDATION_MODE,
     resolver: zodResolver(schema, { errorMap }),
     defaultValues,
   });
@@ -112,9 +114,7 @@ export function FormDialog<TInput extends FieldValues, TOutput>({
         message:
           error instanceof FormSubmitError
             ? error.message
-            : isDemoRestrictedError(error)
-              ? t("demo.restricted")
-              : t("errors.unexpected.message"),
+            : (inventoryErrorMessage(t, error) ?? describeError(t, error)),
       });
     }
   });
@@ -140,15 +140,10 @@ export function FormDialog<TInput extends FieldValues, TOutput>({
             aria-describedby={rootError ? rootErrorId : undefined}
             onSubmit={(event) => void handleSubmit(event)}
           >
-            <div className="grid w-full gap-4 py-4">{children(form)}</div>
-
-            <p
-              id={rootErrorId}
-              role="alert"
-              className="text-destructive pb-4 text-sm empty:hidden"
-            >
-              {rootError}
-            </p>
+            <div className="grid w-full gap-4 py-4">
+              <FormAlert id={rootErrorId} message={rootError} />
+              {children(form)}
+            </div>
 
             <DialogFooter className="items-center">
               {demoBlocked && (
@@ -158,12 +153,10 @@ export function FormDialog<TInput extends FieldValues, TOutput>({
               )}
               <Button
                 type="submit"
-                disabled={isSubmitting || submitDisabled || demoBlocked}
+                loading={isSubmitting}
+                disabled={submitDisabled || demoBlocked}
               >
-                {isSubmitting && (
-                  <Loader2Icon className="animate-spin" aria-hidden="true" />
-                )}
-                {isSubmitting ? t("forms.submitting") : submitLabel}
+                {submitLabel}
               </Button>
             </DialogFooter>
           </form>

@@ -6,8 +6,10 @@ import { ScanView } from "~/app/dashboard/scan/scan-view";
 export default async function ScanPage() {
   const t = await getTranslations();
 
-  void api.profile.get.prefetch();
-  void api.warehouse.list.prefetch({});
+  await Promise.all([
+    api.profile.get.prefetch(),
+    api.warehouse.list.prefetch({}),
+  ]);
 
   return (
     <>
