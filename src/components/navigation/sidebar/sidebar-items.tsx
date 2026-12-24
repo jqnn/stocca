@@ -10,6 +10,10 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "~/components/ui/sidebar";
+import {
+  LIST_PAGES,
+  useWarmPage,
+} from "~/components/navigation/sidebar/use-warm-page";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -32,6 +36,7 @@ export function SidebarItems({
   const t = useTranslations();
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
+  const warm = useWarmPage();
 
   return (
     <SidebarGroup>
@@ -52,6 +57,10 @@ export function SidebarItems({
                 >
                   <Link
                     href={item.url}
+                    prefetch={LIST_PAGES.has(item.url) ? true : undefined}
+                    onPointerEnter={() => warm(item.url)}
+                    onPointerDown={() => warm(item.url)}
+                    onFocus={() => warm(item.url)}
                     aria-current={active ? "page" : undefined}
                     onClick={() => isMobile && setOpenMobile(false)}
                   >

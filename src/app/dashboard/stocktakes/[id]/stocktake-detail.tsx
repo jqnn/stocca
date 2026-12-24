@@ -18,6 +18,8 @@ import {
 } from "@tabler/icons-react";
 import { WarehouseRole, type Unit } from "@prisma/client";
 import { api, type RouterOutputs } from "~/trpc/react";
+import { useSession } from "~/context/SessionProvider";
+import type { SessionUser } from "~/server/auth/session";
 import { EntityTitle, PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -56,7 +58,13 @@ import { StocktakeStatusPill } from "~/app/dashboard/stocktakes/stocktakes-view"
 type Stocktake = RouterOutputs["stocktake"]["get"];
 
 type Pending = {
-  article: { id: number; code: string; name: string; unit: Unit };
+  article: {
+    id: number;
+    code: string;
+    name: string;
+    unit: Unit;
+    active: boolean;
+  };
   location: string | null;
   /** Stock according to the system right now. */
   systemQuantity: number;
@@ -83,11 +91,44 @@ export function StocktakeDetail({ id }: { id: number }) {
   );
 }
 
+/** The stocktake after `entry` was counted, as the server would return it. */
+function withCount(
+  stocktake: Stocktake,
+  entry: Pending,
+  saved: RouterOutputs["stocktake"]["count"],
+  user: SessionUser | null,
+): Stocktake {
+  const { id, code, name, unit, active } = entry.article;
+  return {
+    ...stocktake,
+    items: [
+      {
+        article: { id, code, name, unit, active },
+        counted: saved.counted,
+        stockAtCount: saved.stockAtCount,
+        currentStock: saved.stockAtCount,
+        difference: saved.counted - saved.stockAtCount,
+        location: entry.location,
+        updatedAt: new Date(),
+        countedBy: user && {
+          id: Number(user.id),
+          userName: user.userName,
+          displayName: user.displayName,
+        },
+      },
+      // the last count comes first
+      ...stocktake.items.filter((item) => item.article.id !== id),
+    ],
+    uncounted: stocktake.uncounted.filter((row) => row.article.id !== id),
+  };
+}
+
 function LoadedStocktake({ data }: { data: Stocktake }) {
   const { id } = data;
   const t = useTranslations();
   const format = useFormatter();
   const utils = api.useUtils();
+  const { data: session } = useSession();
   const countMutation = api.stocktake.count.useMutation();
   const removeMutation = api.stocktake.removeItem.useMutation();
   const cancelMutation = api.stocktake.cancel.useMutation();
@@ -116,16 +157,33 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
     [utils, id],
   );
 
+  /**
+   * Shows a saved count right away. The stocktake is large, so the next scan
+   * must not wait for it; it is still loaded again to get the counts of others.
+   */
+  const showCount = React.useCallback(
+    async (entry: Pending, saved: RouterOutputs["stocktake"]["count"]) => {
+      // an answer from before this count would take it back
+      await utils.stocktake.get.cancel({ id });
+      utils.stocktake.get.setData({ id }, (old) =>
+        old ? withCount(old, entry, saved, session?.user ?? null) : old,
+      );
+      void reload();
+    },
+    [id, reload, session, utils],
+  );
+
   /** Saves the pending count; false if that failed. */
   const save = React.useCallback(
     async (entry: Pending) => {
       try {
-        await countMutation.mutateAsync({
+        const saved = await countMutation.mutateAsync({
           stocktakeId: id,
           articleId: entry.article.id,
           mode: "set",
           quantity: entry.counted,
         });
+        await showCount(entry, saved);
         setPending(null);
         toast.success(
           t("inventory.stocktake.saved", {
@@ -133,14 +191,13 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
             name: entry.article.name,
           }),
         );
-        await reload();
         return true;
       } catch (error) {
         showInventoryError(t, error);
         return false;
       }
     },
-    [countMutation, id, reload, setPending, t],
+    [countMutation, id, setPending, showCount, t],
   );
 
   const process = React.useCallback(
@@ -162,14 +219,18 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
         });
         return;
       }
+      // looked up while the previous count is being saved
+      const lookup = utils.article.byCode.fetch(
+        { code, warehouseId: stocktake.warehouseId },
+        { staleTime: 0 },
+      );
+      // handled below, unless saving fails first
+      lookup.catch(() => undefined);
       if (current && !(await save(current))) return;
       setProblem(null);
       let article: RouterOutputs["article"]["byCode"];
       try {
-        article = await utils.article.byCode.fetch(
-          { code, warehouseId: stocktake.warehouseId },
-          { staleTime: 0 },
-        );
+        article = await lookup;
       } catch (error) {
         setProblem({
           code,
