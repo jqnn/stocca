@@ -177,7 +177,7 @@ export const ROUTES: Route[] = [
     path: "bookings/:id/reverse",
     status: 201,
     handler: ({ api, params, body }) =>
-      api.booking.reverse({ ...object(body), id: id(params[0]) } as never),
+      api.booking.reverse({ ...object(body), id: id(params[0]) }),
   },
   {
     method: "POST",
@@ -234,7 +234,7 @@ export const ROUTES: Route[] = [
     method: "POST",
     path: "reservations/:id/fulfill",
     handler: ({ api, params, body }) =>
-      api.reservation.fulfill({ ...object(body), id: id(params[0]) } as never),
+      api.reservation.fulfill({ ...object(body), id: id(params[0]) }),
   },
   {
     method: "POST",

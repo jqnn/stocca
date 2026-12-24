@@ -104,7 +104,7 @@ describe.skipIf(!url)("paged lists (database)", () => {
     }
 
     api = createCaller({
-      db: db as never,
+      db,
       headers: new Headers(),
       session: {
         user: {

@@ -392,9 +392,7 @@ export async function describeEvent(
         : null;
       const title = reservation?.title ?? textOf(payload.title);
       const kind = event.slice("reservation.".length) as
-        | "created"
-        | "fulfilled"
-        | "cancelled";
+        "created" | "fulfilled" | "cancelled";
       const facts: [string, string][] = [];
       if (reservation) {
         facts.push([t("facts.warehouse"), reservation.warehouse.name]);

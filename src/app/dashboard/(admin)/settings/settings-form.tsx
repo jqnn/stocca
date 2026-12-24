@@ -111,7 +111,7 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
 
   const form = useForm<Settings>({
     ...VALIDATION_MODE,
-    resolver: zodResolver(settingsSchema, { errorMap }),
+    resolver: zodResolver(settingsSchema, { error: errorMap }),
     defaultValues: settings,
   });
   const { control } = form;

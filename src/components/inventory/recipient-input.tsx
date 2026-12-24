@@ -222,9 +222,7 @@ export function RecipientField<
         <FieldRow label={label} description={description}>
           <FormControl>
             <RecipientInput
-              value={
-                (field.value as RecipientValue | undefined) ?? EMPTY_RECIPIENT
-              }
+              value={field.value ?? EMPTY_RECIPIENT}
               onChange={field.onChange}
             />
           </FormControl>
