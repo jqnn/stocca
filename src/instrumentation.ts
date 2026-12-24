@@ -19,9 +19,15 @@ export async function register() {
     return;
   }
 
-  const [{ startMaintenanceScheduler }, { db }] = await Promise.all([
+  const [
+    { startMaintenanceScheduler },
+    { startLegacyPasswordUpgrade },
+    { db },
+  ] = await Promise.all([
     import("~/server/maintenance"),
+    import("~/server/auth/legacy-passwords"),
     import("~/server/db"),
   ]);
+  startLegacyPasswordUpgrade(db);
   startMaintenanceScheduler(db);
 }
