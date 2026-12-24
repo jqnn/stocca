@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { z } from "zod";
 import type { Translator } from "~/lib/i18n";
 
 /**
