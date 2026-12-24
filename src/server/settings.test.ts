@@ -10,14 +10,15 @@ function settingsDb(rows: { key: string; value: unknown }[]) {
   const $transaction = vi.fn(async (operations: Promise<unknown>[]) =>
     Promise.all(operations),
   );
-  return { setting, $transaction } as unknown as Parameters<
+  const db = { setting, $transaction } as unknown as Parameters<
     typeof updateSettings
-  >[0] & { setting: typeof setting; $transaction: typeof $transaction };
+  >[0];
+  return { db, upsert: setting.upsert, $transaction };
 }
 
 describe("getSettings", () => {
   it("returns the defaults without stored values", async () => {
-    await expect(getSettings(settingsDb([]))).resolves.toEqual(
+    await expect(getSettings(settingsDb([]).db)).resolves.toEqual(
       DEFAULT_SETTINGS,
     );
   });
@@ -29,7 +30,7 @@ describe("getSettings", () => {
         { key: "defaultRole", value: "NOT_A_ROLE" },
         { key: "directorySyncIntervalHours", value: 0 },
         { key: "auditRetentionDays", value: 90 },
-      ]),
+      ]).db,
     );
     expect(settings).toEqual({
       ...DEFAULT_SETTINGS,
@@ -41,7 +42,7 @@ describe("getSettings", () => {
 
 describe("updateSettings", () => {
   it("writes only the changed keys and reports them", async () => {
-    const db = settingsDb([]);
+    const { db, upsert } = settingsDb([]);
     const { changed } = await updateSettings(db, {
       ...DEFAULT_SETTINGS,
       warehouseCreationRole: "USER",
@@ -50,8 +51,8 @@ describe("updateSettings", () => {
     expect(changed).toEqual([
       { key: "warehouseCreationRole", from: "OPERATOR", to: "USER" },
     ]);
-    expect(db.setting.upsert).toHaveBeenCalledTimes(1);
-    expect(db.setting.upsert).toHaveBeenCalledWith({
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(upsert).toHaveBeenCalledWith({
       where: { key: "warehouseCreationRole" },
       create: { key: "warehouseCreationRole", value: "USER" },
       update: { value: "USER" },
@@ -59,10 +60,10 @@ describe("updateSettings", () => {
   });
 
   it("writes nothing without changes", async () => {
-    const db = settingsDb([]);
+    const { db, $transaction } = settingsDb([]);
     const { changed } = await updateSettings(db, DEFAULT_SETTINGS);
     expect(changed).toEqual([]);
-    expect(db.$transaction).not.toHaveBeenCalled();
+    expect($transaction).not.toHaveBeenCalled();
   });
 });
 

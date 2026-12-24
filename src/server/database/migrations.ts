@@ -237,8 +237,7 @@ const INSPECTION_TTL_MS = 60_000;
 
 const globalForInspection = globalThis as unknown as {
   stoccaInspection:
-    | { at: number; value: Promise<DatabaseInspection> }
-    | undefined;
+    { at: number; value: Promise<DatabaseInspection> } | undefined;
 };
 
 /**
