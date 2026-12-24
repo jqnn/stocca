@@ -281,7 +281,7 @@ function AdminStep() {
     z.output<typeof schema>
   >({
     ...VALIDATION_MODE,
-    resolver: zodResolver(schema, { errorMap }),
+    resolver: zodResolver(schema, { error: errorMap }),
     defaultValues: {
       userName: "admin",
       displayName: "Administrator",
