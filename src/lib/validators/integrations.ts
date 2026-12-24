@@ -27,7 +27,7 @@ export const apiKeyListInput = z
     /** Administrators: the keys of every user instead of their own. */
     all: z.boolean().default(false),
   })
-  .default({});
+  .prefault({});
 
 // ---------------------------------------------------------------------------
 // Webhooks
@@ -67,7 +67,7 @@ export const webhookFields = {
     .max(WEBHOOK_SECRET_MAX)
     .nullish()
     .transform((value) => (value === "" ? null : (value ?? null))),
-  events: z.array(z.enum(WEBHOOK_EVENTS)).min(1),
+  events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).max(WEBHOOK_EVENTS.length),
   /** Only events of this warehouse; null for every warehouse. */
   warehouseId: id.nullish().transform((value) => value ?? null),
   active: z.boolean().default(true),
