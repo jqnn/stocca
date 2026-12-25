@@ -54,7 +54,7 @@ export default function CreateUserDialog({
         password: "",
         email: "",
       }}
-      submitDisabled={status !== "success"}
+      submitDisabled={!authMethods}
       onSubmit={async (values, form) => {
         const exists = await existsMutation.mutateAsync({
           userName: values.userName,

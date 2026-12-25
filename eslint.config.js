@@ -39,6 +39,20 @@ export default tseslint.config(
         "error",
         { checksVoidReturn: { attributes: false } },
       ],
+      // Browser globals that share a name with our own variables. TypeScript
+      // knows them, so it does not notice when e.g. a local `status` is
+      // missing and `window.status` is used instead.
+      "no-restricted-globals": [
+        "error",
+        "closed",
+        "event",
+        "name",
+        "open",
+        "orientation",
+        "origin",
+        "status",
+        "top",
+      ],
     },
   },
   {
