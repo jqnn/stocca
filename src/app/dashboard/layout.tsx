@@ -5,6 +5,7 @@ import { auth } from "~/server/auth";
 import { redirect } from "next/navigation";
 import { SidebarInset, SidebarProvider } from "~/components/ui/sidebar";
 import { PageSlot } from "~/components/page-slot";
+import { NavigationWatch } from "~/components/navigation/navigation-watch";
 import { SidebarComponent } from "~/components/navigation/sidebar/sidebar";
 import { api, HydrateClient } from "~/trpc/server";
 import { DemoProvider } from "~/context/DemoProvider";
@@ -61,6 +62,7 @@ export default async function DashboardLayout({
             : null
         }
       >
+        <NavigationWatch />
         <HydrateClient>
           <SidebarProvider>
             <SidebarComponent
