@@ -6,6 +6,10 @@ import {
   splitControllers,
 } from "~/lib/validators/common";
 import {
+  type DirectoryServer,
+  isOtherDirectoryServer,
+} from "~/lib/validators/auth-method";
+import {
   DESCRIPTION_MAX,
   DISPLAY_NAME_MAX,
   EMAIL_MAX,
@@ -105,6 +109,8 @@ export function createUserFormSchema(isLocalMethod: (id: number) => boolean) {
 
 export const userEmailFormSchema = z.object({ email: optionalEmailSchema });
 
+export const resetPasswordFormSchema = z.object({ password: passwordSchema });
+
 /** Authentication method types that can be created (LOCAL is built-in). */
 export const creatableAuthMethodTypes = [
   AuthMethodType.AD,
@@ -113,46 +119,73 @@ export const creatableAuthMethodTypes = [
 
 const directoryString = z.string().trim().max(VARCHAR_MAX);
 
-export const createAuthMethodFormSchema = z
-  .object({
-    type: z.enum(creatableAuthMethodTypes),
-    description: nameSchema,
-    controllers: directoryString
-      .pipe(z.string().min(1))
-      .refine((value) => splitControllers(value).every(isValidController)),
-    baseDN: directoryString.pipe(z.string().min(1)),
-    accountSuffix: directoryString,
-    usersDN: directoryString,
-    uidAttribute: z.string().trim(),
-    securityType: z.nativeEnum(SecurityType),
-    port: portSchema,
-    userName: directoryString.pipe(z.string().min(1)),
-    password: z.string().min(1).max(PASSWORD_MAX),
-  })
-  .superRefine((value, ctx) => {
-    const require = (path: "accountSuffix" | "usersDN" | "uidAttribute") => {
-      if (value[path] !== "") return;
-      ctx.addIssue({
-        code: "too_small",
-        minimum: 1,
-        inclusive: true,
-        origin: "string",
-        path: [path],
-      });
-    };
+const authMethodFormFields = z.object({
+  type: z.enum(creatableAuthMethodTypes),
+  description: nameSchema,
+  controllers: directoryString
+    .pipe(z.string().min(1))
+    .refine((value) => splitControllers(value).every(isValidController)),
+  baseDN: directoryString.pipe(z.string().min(1)),
+  accountSuffix: directoryString,
+  usersDN: directoryString,
+  uidAttribute: z.string().trim(),
+  securityType: z.nativeEnum(SecurityType),
+  port: portSchema,
+  userName: directoryString.pipe(z.string().min(1)),
+  password: z.string().max(PASSWORD_MAX),
+});
+type AuthMethodFormValues = z.output<typeof authMethodFormFields>;
 
-    if (value.type === AuthMethodType.AD) {
-      require("accountSuffix");
-      return;
-    }
+/** Reports an empty field as missing, like `min(1)` does. */
+function requireValue(
+  value: AuthMethodFormValues,
+  ctx: z.RefinementCtx,
+  path: "accountSuffix" | "usersDN" | "uidAttribute" | "password",
+) {
+  if (value[path] !== "") return;
+  ctx.addIssue({
+    code: "too_small",
+    minimum: 1,
+    inclusive: true,
+    origin: "string",
+    path: [path],
+  });
+}
 
-    require("usersDN");
-    require("uidAttribute");
-    const uid = uidAttributeSchema.safeParse(value.uidAttribute);
-    if (value.uidAttribute !== "" && !uid.success) {
-      forwardIssues(uid.error.issues, ctx, "uidAttribute");
+/** Fields that only one of the two types needs. */
+function checkTypeFields(value: AuthMethodFormValues, ctx: z.RefinementCtx) {
+  if (value.type === AuthMethodType.AD) {
+    requireValue(value, ctx, "accountSuffix");
+    return;
+  }
+
+  requireValue(value, ctx, "usersDN");
+  requireValue(value, ctx, "uidAttribute");
+  const uid = uidAttributeSchema.safeParse(value.uidAttribute);
+  if (value.uidAttribute !== "" && !uid.success) {
+    forwardIssues(uid.error.issues, ctx, "uidAttribute");
+  }
+}
+
+export const createAuthMethodFormSchema = authMethodFormFields.superRefine(
+  (value, ctx) => {
+    checkTypeFields(value, ctx);
+    requireValue(value, ctx, "password");
+  },
+);
+
+/**
+ * An empty password keeps the stored one, unless the connection goes to
+ * another server than `before` (same rule as `authMethod.update`).
+ */
+export function updateAuthMethodFormSchema(before: DirectoryServer) {
+  return authMethodFormFields.superRefine((value, ctx) => {
+    checkTypeFields(value, ctx);
+    if (isOtherDirectoryServer(before, value)) {
+      requireValue(value, ctx, "password");
     }
   });
+}
 
 // ---------------------------------------------------------------------------
 // API keys

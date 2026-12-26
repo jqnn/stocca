@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { availableOf, needsReorder, reorderSuggestion } from "~/lib/reorder";
+import {
+  availableOf,
+  needsReorder,
+  reorderSuggestion,
+  surplusOf,
+} from "~/lib/reorder";
 
 describe("reorder rules", () => {
   it("fills up to the minimum without a target", () => {
@@ -61,5 +66,15 @@ describe("reorder rules", () => {
     expect(
       availableOf({ quantity: 4, minQuantity: 0, targetQuantity: 0 }),
     ).toBe(4);
+  });
+
+  it("can only give away what it does not need itself", () => {
+    const state = { quantity: 20, minQuantity: 5, targetQuantity: 15 };
+    expect(surplusOf(state)).toBe(15);
+    expect(surplusOf({ ...state, reserved: 12 })).toBe(3);
+    expect(surplusOf({ ...state, reserved: 18 })).toBe(0);
+    // no minimum: everything that is free
+    expect(surplusOf({ ...state, minQuantity: 0 })).toBe(20);
+    expect(surplusOf({ ...state, quantity: -3, minQuantity: 0 })).toBe(0);
   });
 });

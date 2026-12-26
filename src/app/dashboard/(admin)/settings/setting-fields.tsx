@@ -224,16 +224,20 @@ export function TextSetting({
   maxLength,
   placeholder,
   transform,
+  disabled,
+  className,
 }: {
   control: SettingsControl;
   name: KeysOfType<string>;
   label: string;
   description?: React.ReactNode;
-  type?: "text" | "time";
+  type?: "text" | "time" | "url";
   maxLength?: number;
   placeholder?: string;
   /** Applied while typing, e.g. to upper-case a prefix. */
   transform?: (value: string) => string;
+  disabled?: boolean;
+  className?: string;
 }) {
   return (
     <FormField
@@ -249,7 +253,8 @@ export function TextSetting({
               type={type}
               maxLength={maxLength}
               placeholder={placeholder}
-              className="w-40 font-mono"
+              disabled={disabled}
+              className={cn("w-40 font-mono", className)}
               value={field.value}
               onChange={(event) =>
                 field.onChange(

@@ -25,6 +25,7 @@ import {
   BookingTypeBadge,
   CompactNumber,
   Quantity,
+  ReservedNote,
 } from "~/components/inventory/format";
 import { cn } from "~/lib/utils";
 
@@ -181,9 +182,11 @@ function Summary({ data }: { data?: SummaryData }) {
                   >
                     {row.article.name}
                   </Link>
+                  <ReservedNote reserved={row.reserved} className="shrink-0" />
                   <Quantity
                     value={row.quantity}
                     minQuantity={row.minQuantity}
+                    reserved={row.reserved}
                   />
                   <span className="text-muted-foreground text-xs tabular-nums">
                     / {format.number(row.minQuantity)}

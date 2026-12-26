@@ -4,7 +4,11 @@ import * as React from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 
 import { api, type RouterOutputs } from "~/trpc/react";
+import { IconPlugConnected } from "@tabler/icons-react";
 import CreateAuthenticationMethodDialog from "~/app/dashboard/(admin)/authentication/(dialogs)/create-auth-method";
+import EditAuthenticationMethodDialog from "~/app/dashboard/(admin)/authentication/(dialogs)/edit-auth-method";
+import TestAuthenticationMethodDialog from "~/app/dashboard/(admin)/authentication/(dialogs)/test-auth-method";
+import { Button } from "~/components/ui/button";
 import { DataTable } from "~/components/table/data-table";
 import { ConfirmDeleteDialog } from "~/components/dialogs/delete-dialog";
 import { textColumn, dataColumn } from "~/components/table/table";
@@ -18,6 +22,11 @@ export default function AuthenticationMethodsTable() {
   const utils = api.useUtils();
   const [createOpen, setCreateOpen] = React.useState<boolean>(false);
   const [deleteId, setDeleteId] = React.useState<number | null>(null);
+  const [editId, setEditId] = React.useState<number | null>(null);
+  const [tested, setTested] = React.useState<{
+    id: number;
+    description: string;
+  } | null>(null);
   const methods = api.authMethod.findAll.useQuery();
   const deleteMutation = api.authMethod.delete.useMutation();
 
@@ -26,15 +35,39 @@ export default function AuthenticationMethodsTable() {
       textColumn("description", t("common.description")),
       textColumn("type", t("common.type")),
       dataColumn(t("common.user"), (method) => String(method._count.User)),
-      TableActions(
+      TableActions<AuthMethodRow>(
         t("common.table.actions"),
-        null,
+        setEditId,
         (id) => setDeleteId(id),
         (value) => value.description == "local",
+        {
+          // there is nothing to set up for local accounts
+          canEdit: (value) => value.type !== "LOCAL",
+          extra: (value) =>
+            value.type !== "LOCAL" && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("admin.authMethods.test")}
+                title={t("admin.authMethods.test")}
+                onClick={() => setTested(value)}
+              >
+                <IconPlugConnected aria-hidden="true" />
+              </Button>
+            ),
+        },
       ),
     ],
     [t],
   );
+
+  const edited = methods.data?.find((method) => method.id === editId);
+  // a mistake in the settings would otherwise only show at the next sign-in
+  const reloadAndTest = (method: { id: number; description: string }) => {
+    void utils.authMethod.findAll.invalidate();
+    if (methods.data) setTested(method);
+  };
 
   return (
     <DataTable
@@ -44,7 +77,7 @@ export default function AuthenticationMethodsTable() {
         { width: "w-32" },
         { width: "w-14" },
         { width: "w-6" },
-        { shape: "icon", width: "w-9", align: "right" },
+        { shape: "icon", width: "w-29", align: "right" },
       ]}
       columns={columns}
       title={t("common.sidebar.authMethods")}
@@ -55,9 +88,22 @@ export default function AuthenticationMethodsTable() {
         <CreateAuthenticationMethodDialog
           open={createOpen}
           setOpen={setCreateOpen}
-          onCreate={() => {
-            void utils.authMethod.findAll.invalidate();
-          }}
+          onCreate={reloadAndTest}
+        />
+      )}
+
+      {edited && (
+        <EditAuthenticationMethodDialog
+          method={edited}
+          setOpen={(open) => !open && setEditId(null)}
+          onSaved={reloadAndTest}
+        />
+      )}
+
+      {tested && (
+        <TestAuthenticationMethodDialog
+          method={tested}
+          setOpen={(open) => !open && setTested(null)}
         />
       )}
 

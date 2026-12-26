@@ -138,13 +138,20 @@ export const ROUTES: Route[] = [
   {
     method: "GET",
     path: "stock",
-    handler: ({ api, query }) =>
-      api.stock.list({
+    handler: ({ api, query }) => {
+      const input = {
         warehouseId: int(query, "warehouseId"),
         search: str(query, "search"),
         categoryId: int(query, "categoryId"),
-        filter: str(query, "filter") as "all" | undefined,
-      }),
+      };
+      const date = str(query, "date");
+      return date === undefined
+        ? api.stock.list({
+            ...input,
+            filter: str(query, "filter") as "all" | undefined,
+          })
+        : api.stock.at({ ...input, date });
+    },
   },
 
   // bookings

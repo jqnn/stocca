@@ -22,6 +22,7 @@ import {
   transferInput,
 } from "~/lib/validators";
 import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
+import { localDay } from "~/lib/local-day";
 import { getSettings } from "~/server/settings";
 import {
   adjust,
@@ -32,7 +33,7 @@ import {
   transfer,
 } from "~/server/bookings";
 import { loadReorderList } from "~/server/stock-queries";
-import { loadReserved } from "~/server/reservations";
+import { withReserved } from "~/server/reservations";
 import { emitBookingEvents } from "~/server/webhooks";
 
 /** Journal rows: the booking with article, warehouse and user. */
@@ -54,16 +55,6 @@ export const journalSelect = {
   recipientName: true,
   ticket: true,
 } satisfies Prisma.BookingSelect;
-
-/** Start of a local calendar day ("YYYY-MM-DD"). */
-function localDay(value: string, plusDays = 0) {
-  const [year, month, day] = value.split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  return new Date(year, month - 1, day + plusDays);
-}
 
 type JournalFilter = z.output<typeof journalInput>;
 
@@ -168,17 +159,9 @@ export const bookingRouter = createTRPCRouter({
     const settings = await getSettings(ctx.db);
     const result = await book(ctx.db, { ...input, userId: ctx.user.id });
     emitBookingEvents(ctx.db, [result]);
-    const reserved = await loadReserved(ctx.db, {
-      warehouseId: input.warehouseId,
-      articleIds: [input.articleId],
-    });
-    const reservedQuantity = reserved.of(input.articleId, input.warehouseId);
+    const [booking] = await withReserved(ctx.db, [result]);
     return {
-      ...result,
-      reserved: reservedQuantity,
-      /** The stock no longer covers the open reservations. */
-      belowReserved:
-        reservedQuantity > 0 && result.stockAfter < reservedQuantity,
+      ...booking!,
       canUndo:
         role === WarehouseRole.MANAGER ||
         canStillUndo(result.createdAt, settings.reversalWindowMinutes),
@@ -198,7 +181,8 @@ export const bookingRouter = createTRPCRouter({
       await assertWarehouseRole(ctx, input.toWarehouseId, WarehouseRole.STAFF);
       const result = await transfer(ctx.db, { ...input, userId: ctx.user.id });
       emitBookingEvents(ctx.db, [result.out, result.in]);
-      return result;
+      const [out, into] = await withReserved(ctx.db, [result.out, result.in]);
+      return { out: out!, in: into! };
     }),
 
   /** Stocktaking / correction (managers, comment required). */
@@ -208,7 +192,8 @@ export const bookingRouter = createTRPCRouter({
       await assertWarehouseRole(ctx, input.warehouseId, WarehouseRole.MANAGER);
       const result = await adjust(ctx.db, { ...input, userId: ctx.user.id });
       emitBookingEvents(ctx.db, [result]);
-      return result;
+      const [booking] = await withReserved(ctx.db, [result]);
+      return booking!;
     }),
 
   /**

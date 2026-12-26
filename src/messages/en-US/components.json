@@ -30,6 +30,7 @@
     "system": "Match system",
     "notifications": "Notifications",
     "lowStockDigest": "Daily low-stock email",
-    "noEmail": "No email address stored. Ask an administrator."
+    "noEmail": "No email address stored. Ask an administrator.",
+    "changePassword": "Change password"
   }
 }

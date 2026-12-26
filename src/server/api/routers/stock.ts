@@ -1,22 +1,31 @@
 import { WarehouseRole } from "@prisma/client";
+import { TRPCError } from "@trpc/server";
 import {
   assertWarehouseRole,
   createTRPCRouter,
+  getWarehouseRoles,
+  hasWarehouseRole,
   protectedProcedure,
   publicUserSelect,
+  roleIn,
 } from "~/server/api/trpc";
+import { inTransaction } from "~/server/bookings";
 import {
   clearOrderedInput,
   markOrderedInput,
   reorderListInput,
+  stockAtInput,
   stockListInput,
   stockPageInput,
+  updateManyStockSettingsInput,
   updateStockSettingsInput,
 } from "~/lib/validators";
 import {
   loadReorderList,
+  loadStockAt,
   loadStockList,
   loadStockPage,
+  loadSurplus,
 } from "~/server/stock-queries";
 
 export const stockRouter = createTRPCRouter({
@@ -43,7 +52,18 @@ export const stockRouter = createTRPCRouter({
       return loadStockPage(ctx.db, input);
     }),
 
-  /** Articles below their minimum in the warehouse, ordered ones included. */
+  /** The stock at the end of a past day, from the bookings until then. */
+  at: protectedProcedure.input(stockAtInput).query(async ({ ctx, input }) => {
+    if (input.warehouseId) {
+      await assertWarehouseRole(ctx, input.warehouseId, WarehouseRole.READER);
+    }
+    return loadStockAt(ctx.db, input);
+  }),
+
+  /**
+   * Articles below their minimum in the warehouse and open orders. `transfers`
+   * are the warehouses that could help out instead of a new order.
+   */
   reorderList: protectedProcedure
     .input(reorderListInput)
     .query(async ({ ctx, input }) => {
@@ -52,7 +72,28 @@ export const stockRouter = createTRPCRouter({
         input.warehouseId,
         WarehouseRole.READER,
       );
-      return { role, rows: await loadReorderList(ctx.db, input.warehouseId) };
+      const rows = await loadReorderList(ctx.db, input.warehouseId);
+      const [surplus, roles] = await Promise.all([
+        loadSurplus(
+          ctx.db,
+          input.warehouseId,
+          rows.filter((row) => row.needed).map((row) => row.article.id),
+        ),
+        getWarehouseRoles(ctx),
+      ]);
+      const canBook = (id: number) =>
+        hasWarehouseRole(roleIn(roles, id), WarehouseRole.STAFF);
+      return {
+        role,
+        rows: rows.map((row) => ({
+          ...row,
+          transfers: (surplus.get(row.article.id) ?? []).map((entry) => ({
+            ...entry,
+            canTransfer:
+              canBook(input.warehouseId) && canBook(entry.warehouse.id),
+          })),
+        })),
+      };
     }),
 
   /** Minimum and location of an article in a warehouse (managers). */
@@ -75,7 +116,33 @@ export const stockRouter = createTRPCRouter({
       });
     }),
 
-  /** Marks a reorder as placed; the next goods receipt clears it. */
+  /** The same for many articles at once: all rows are saved, or none. */
+  updateManySettings: protectedProcedure
+    .input(updateManyStockSettingsInput)
+    .mutation(async ({ ctx, input }) => {
+      const { warehouseId } = input;
+      await assertWarehouseRole(ctx, warehouseId, WarehouseRole.MANAGER);
+      // a fixed order, so two saves cannot deadlock
+      const rows = [...input.rows].sort((a, b) => a.articleId - b.articleId);
+      const found = await ctx.db.article.count({
+        where: { id: { in: rows.map((row) => row.articleId) } },
+      });
+      if (found !== rows.length) throw new TRPCError({ code: "NOT_FOUND" });
+      // like a booking, so that others can book the same articles meanwhile
+      await inTransaction(ctx.db, async (tx) => {
+        for (const { articleId, ...data } of rows) {
+          await tx.stock.upsert({
+            where: { articleId_warehouseId: { articleId, warehouseId } },
+            create: { articleId, warehouseId, ...data },
+            update: data,
+            select: { articleId: true },
+          });
+        }
+      });
+      return { updated: rows.length };
+    }),
+
+  /** Marks a reorder as placed; goods receipts lower the open quantity. */
   markOrdered: protectedProcedure
     .input(markOrderedInput)
     .mutation(async ({ ctx, input }) => {

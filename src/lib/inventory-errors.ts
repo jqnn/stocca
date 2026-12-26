@@ -33,8 +33,18 @@ export const INVENTORY_ERRORS = {
   KIT_EMPTY: "KIT_EMPTY",
   /** The reservation was fulfilled or cancelled. */
   RESERVATION_CLOSED: "RESERVATION_CLOSED",
-  /** A reservation without articles cannot be fulfilled. */
+  /** Nothing to issue: no articles, or a quantity of zero for each. */
   RESERVATION_EMPTY: "RESERVATION_EMPTY",
+  /** Not more can be issued than is still reserved. */
+  RESERVATION_EXCEEDED: "RESERVATION_EXCEEDED",
+  /** The reserved quantity cannot be lower than what was already issued. */
+  RESERVATION_ISSUED: "RESERVATION_ISSUED",
+  /** The current password entered to change it is not the right one. */
+  WRONG_PASSWORD: "WRONG_PASSWORD",
+  /** Too many wrong passwords; the next try has to wait. */
+  TOO_MANY_ATTEMPTS: "TOO_MANY_ATTEMPTS",
+  /** The stored bind password is not sent to another directory server. */
+  BIND_PASSWORD_REQUIRED: "BIND_PASSWORD_REQUIRED",
   /** The REST API is switched off in the settings. */
   API_DISABLED: "API_DISABLED",
 } as const;

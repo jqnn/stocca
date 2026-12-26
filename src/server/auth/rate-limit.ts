@@ -67,6 +67,14 @@ export function resetFailedLogins(key: string): void {
   entries.delete(key);
 }
 
+/** Lifts the lock of a user name, from whatever address it was tried. */
+export function resetFailedLoginsOf(userName: string): void {
+  const prefix = `${userName.toLowerCase()}|`;
+  for (const key of entries.keys()) {
+    if (key.startsWith(prefix)) entries.delete(key);
+  }
+}
+
 /** Test helper. */
 export function clearLoginRateLimits(): void {
   entries.clear();

@@ -39,6 +39,20 @@ export const updateUserEmailInput = z.object({
   email: email.nullable(),
 });
 
+/** New password of the signed-in user. */
+export const changePasswordInput = z
+  .object({
+    currentPassword: z.string().min(1).max(1024),
+    newPassword: password,
+  })
+  .refine((value) => value.newPassword !== value.currentPassword, {
+    message: "The new password must differ from the current one",
+    path: ["newPassword"],
+  });
+
+/** New password of another local user, set by an administrator. */
+export const resetPasswordInput = z.object({ id, password });
+
 export const searchUsersInput = z.object({
   query: z.string().trim().min(1).max(SEARCH_QUERY_MAX),
   take: z.number().int().min(1).max(SEARCH_TAKE_MAX).default(10),

@@ -213,14 +213,41 @@ describe("global admin procedures", () => {
       "FORBIDDEN",
     );
     await expectCode(user.user.exists({ userName: "admin" }), "FORBIDDEN");
+    await expectCode(
+      user.user.resetPassword({ id: ADMIN, password: "12345678" }),
+      "FORBIDDEN",
+    );
     await expectCode(user.authMethod.findAll(), "FORBIDDEN");
     await expectCode(user.authMethod.delete({ id: 1 }), "FORBIDDEN");
+    await expectCode(user.authMethod.test({ id: 1 }), "FORBIDDEN");
+    await expectCode(
+      user.authMethod.update({
+        id: 1,
+        type: "AD",
+        description: "directory",
+        controllers: "ldap.example.com",
+        baseDN: "dc=example,dc=com",
+        usersDN: "",
+        uidAttribute: "",
+        accountSuffix: "@example.com",
+        securityType: "TLS",
+        port: 389,
+        userName: "stocca",
+        password: "",
+      }),
+      "FORBIDDEN",
+    );
     // the full user directory is admin-only; pickers use user.search
     await expectCode(user.user.findAll(), "FORBIDDEN");
     await expectCode(user.settings.get(), "FORBIDDEN");
     await expectCode(user.settings.status(), "FORBIDDEN");
     await expectCode(user.settings.syncDirectories(), "FORBIDDEN");
     await expectCode(user.settings.pruneAuditLog(), "FORBIDDEN");
+    await expectCode(user.settings.anonymizeRecipients(), "FORBIDDEN");
+    await expectCode(
+      user.settings.expiredRecipients({ days: 30 }),
+      "FORBIDDEN",
+    );
     // schema state and migrations
     await expectCode(user.database.status(), "FORBIDDEN");
     await expectCode(user.database.check(), "FORBIDDEN");

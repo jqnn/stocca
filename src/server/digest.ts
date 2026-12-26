@@ -8,8 +8,10 @@ import { createTranslator } from "next-intl";
 import { WarehouseRole } from "@prisma/client";
 import type { db as appDb } from "~/server/db";
 import messages from "~/messages/de-DE";
+import { localDate } from "~/lib/local-day";
 import { getSettings, readState, writeState } from "~/server/settings";
 import { loadReorderList } from "~/server/stock-queries";
+import { publicOrigin } from "~/server/public-origin";
 import {
   escapeHtml,
   getSmtpConfig,
@@ -30,12 +32,6 @@ export type DigestState = {
   failed: number;
 };
 
-/** Local calendar date of `now`, e.g. "2026-12-13". */
-export function localDate(now: Date) {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
 /** Whether the digest is due: past `time` ("HH:MM") and not yet run today. */
 export function isDigestDue(time: string, last: DigestState | null, now: Date) {
   const [hours, minutes] = time.split(":").map(Number) as [number, number];
@@ -53,15 +49,6 @@ type Section = {
   rows: Awaited<ReturnType<typeof loadReorderList>>;
 };
 
-function publicOrigin() {
-  const url = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL;
-  try {
-    return url ? new URL(url).origin : null;
-  } catch {
-    return null;
-  }
-}
-
 export function renderDigest(name: string, sections: Section[]) {
   const t = createTranslator({ locale: "de-DE", messages, namespace: "mail" });
   const units = createTranslator({
@@ -72,18 +59,21 @@ export function renderDigest(name: string, sections: Section[]) {
   const count = sections.reduce((sum, section) => sum + section.rows.length, 0);
   const origin = publicOrigin();
   const subject = t("digest.subject", { count });
+  const describe = (row: Section["rows"][number]) =>
+    t("digest.line", {
+      quantity: row.quantity,
+      reserved: row.reserved,
+      minimum: row.minQuantity,
+      unit: units(row.article.unit),
+      suggestion: row.suggestion,
+    });
 
   const lines = [t("digest.greeting", { name }), "", t("digest.intro"), ""];
   for (const section of sections) {
     lines.push(`${section.warehouse}:`);
     for (const row of section.rows) {
       lines.push(
-        `- ${row.article.code} ${row.article.name}: ${t("digest.line", {
-          quantity: row.quantity,
-          minimum: row.minQuantity,
-          unit: units(row.article.unit),
-          suggestion: row.suggestion,
-        })}${row.article.supplier ? ` (${row.article.supplier})` : ""}`,
+        `- ${row.article.code} ${row.article.name}: ${describe(row)}${row.article.supplier ? ` (${row.article.supplier})` : ""}`,
       );
     }
     lines.push("");
@@ -100,14 +90,7 @@ export function renderDigest(name: string, sections: Section[]) {
         `<h3 style="margin:16px 0 4px">${escapeHtml(section.warehouse)}</h3><table cellpadding="4" style="border-collapse:collapse">${section.rows
           .map(
             (row) =>
-              `<tr><td><code>${escapeHtml(row.article.code)}</code></td><td>${escapeHtml(row.article.name)}</td><td>${escapeHtml(
-                t("digest.line", {
-                  quantity: row.quantity,
-                  minimum: row.minQuantity,
-                  unit: units(row.article.unit),
-                  suggestion: row.suggestion,
-                }),
-              )}</td><td>${escapeHtml(row.article.supplier ?? "")}</td></tr>`,
+              `<tr><td><code>${escapeHtml(row.article.code)}</code></td><td>${escapeHtml(row.article.name)}</td><td>${escapeHtml(describe(row))}</td><td>${escapeHtml(row.article.supplier ?? "")}</td></tr>`,
           )
           .join("")}</table>`,
     ),

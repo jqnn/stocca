@@ -3,7 +3,7 @@
     "subject": "{count, plural, one {# Artikel} other {# Artikel}} unter Mindestbestand",
     "greeting": "Hallo {name},",
     "intro": "diese Artikel sind unter ihrem Mindestbestand und noch nicht bestellt:",
-    "line": "{quantity} von mindestens {minimum} {unit}, Vorschlag: {suggestion} bestellen",
+    "line": "{quantity}{reserved, plural, =0 {} other { (davon {reserved} reserviert)}} von mindestens {minimum} {unit}, Vorschlag: {suggestion} bestellen",
     "link": "Nachbestellliste: {url}",
     "open": "Nachbestellliste öffnen",
     "footer": "Du bekommst diese E-Mail als Lagerverwalter in stocca. Du kannst sie in deinem Benutzermenü abschalten."
@@ -23,7 +23,7 @@
     },
     "digest": {
       "title": "{count, plural, one {# Artikel} other {# Artikel}} unter Mindestbestand im Lager {warehouse}",
-      "line": "{code} {name}: {quantity} von mindestens {minimum} {unit}, Vorschlag: {suggestion} bestellen"
+      "line": "{code} {name}: {quantity}{reserved, plural, =0 {} other { (davon {reserved} reserviert)}} von mindestens {minimum} {unit}, Vorschlag: {suggestion} bestellen"
     },
     "stocktake": {
       "title": "Inventur abgeschlossen: {warehouse}",
@@ -31,6 +31,7 @@
     },
     "reservation": {
       "created": "Reservierung angelegt: {title}",
+      "due": "Reservierung fällig: {title}",
       "fulfilled": "Reservierung ausgegeben: {title}",
       "cancelled": "Reservierung storniert: {title}"
     },
@@ -40,6 +41,7 @@
       "stockAfter": "Bestand danach",
       "user": "Gebucht von",
       "recipient": "Empfänger",
+      "returnedBy": "Zurückgegeben von",
       "ticket": "Ticket",
       "comment": "Kommentar",
       "counted": "Gezählt",
@@ -47,5 +49,14 @@
       "dueDate": "Fällig am",
       "items": "Positionen"
     }
+  },
+  "reservation": {
+    "subject": "{count, plural, one {Reservierung fällig: {title}} other {# Reservierungen fällig}}",
+    "greeting": "Hallo {name},",
+    "intro": "diese Reservierungen werden bald gebraucht oder sind schon überfällig:",
+    "line": "({warehouse}): {due}, {open, plural, =0 {noch keine Artikel reserviert} other {noch # Stück auszugeben}}",
+    "due": "benötigt am {date}",
+    "overdue": "überfällig seit {date}",
+    "footer": "Du bekommst diese E-Mail, weil du die Reservierung angelegt hast oder ihr Lager verwaltest."
   }
 }

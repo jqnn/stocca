@@ -61,7 +61,7 @@ afterEach(() => {
 const restricted = { code: "FORBIDDEN", message: "demo-restricted" };
 
 describe("demo mode guards", () => {
-  it("protects the demo accounts from deactivation, role and email changes", async () => {
+  it("protects the demo accounts from changes that lock visitors out", async () => {
     vi.stubEnv("DEMO", "true");
     const { caller, db } = callerAs("ADMINISTRATOR");
 
@@ -77,6 +77,17 @@ describe("demo mode guards", () => {
       withTargetUser(db, userName);
       await expect(
         caller.user.updateEmail({ id: 2, email: "evil@example.com" }),
+      ).rejects.toMatchObject(restricted);
+      withTargetUser(db, userName);
+      await expect(
+        caller.user.resetPassword({ id: 2, password: "12345678" }),
+      ).rejects.toMatchObject(restricted);
+      withTargetUser(db, userName);
+      await expect(
+        caller.profile.changePassword({
+          currentPassword: "the shown one",
+          newPassword: "12345678",
+        }),
       ).rejects.toMatchObject(restricted);
     }
     expect(db.user.update.mock.calls).toHaveLength(0);
@@ -123,6 +134,14 @@ describe("demo mode guards", () => {
       }),
     ).rejects.toMatchObject(restricted);
     expect(db.authMethod.create.mock.calls).toHaveLength(0);
+
+    db.authMethod.findUnique.mockResolvedValue({
+      id: 7,
+      type: "LDAP",
+    } as Row<typeof db.authMethod.findUnique>);
+    await expect(caller.authMethod.test({ id: 7 })).rejects.toMatchObject(
+      restricted,
+    );
   });
 
   it("disables the SMTP settings and test mails", async () => {
@@ -147,12 +166,19 @@ describe("demo mode guards", () => {
     expect(db.setting.upsert.mock.calls).toHaveLength(0);
   });
 
-  it("locks the rate limits but not the other settings", async () => {
+  it("locks the rate limits and the ticket link but not the other settings", async () => {
     vi.stubEnv("DEMO", "true");
     const { caller, db } = callerAs("ADMINISTRATOR");
 
     await expect(
       caller.settings.update({ ...DEFAULT_SETTINGS, webRateLimitPerMinute: 0 }),
+    ).rejects.toMatchObject(restricted);
+    // a visitor could lead the others to any website
+    await expect(
+      caller.settings.update({
+        ...DEFAULT_SETTINGS,
+        ticketUrlTemplate: "https://phishing.example.com/{ticket}",
+      }),
     ).rejects.toMatchObject(restricted);
     expect(db.$transaction.mock.calls).toHaveLength(0);
 

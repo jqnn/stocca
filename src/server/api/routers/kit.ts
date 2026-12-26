@@ -25,7 +25,7 @@ import { getSettings } from "~/server/settings";
 import { actorOf, audit } from "~/server/audit";
 import { canStillUndo } from "~/server/bookings";
 import { bookKit, kitCode, kitsAvailable } from "~/server/kits";
-import { loadReserved } from "~/server/reservations";
+import { loadReserved, withReserved } from "~/server/reservations";
 import { emitBookingEvents } from "~/server/webhooks";
 
 const itemSelect = {
@@ -272,7 +272,7 @@ export const kitRouter = createTRPCRouter({
       emitBookingEvents(ctx.db, results);
       const createdAt = results[0]?.createdAt ?? new Date();
       return {
-        bookings: results,
+        bookings: await withReserved(ctx.db, results),
         canUndo:
           hasWarehouseRole(role, WarehouseRole.MANAGER) ||
           canStillUndo(createdAt, settings.reversalWindowMinutes),

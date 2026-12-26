@@ -2,16 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   apiKeyListInput,
   articleIdsInput,
+  bookInput,
+  bookKitInput,
   controllers,
   createAuthMethodInput,
   createUserInput,
   description,
   id,
+  isOtherDirectoryServer,
   name,
   parseRouteId,
   password,
   port,
   uidAttribute,
+  updateManyStockSettingsInput,
   userName,
   DESCRIPTION_MAX,
   TEXT_MAX,
@@ -164,6 +168,23 @@ describe("entity inputs", () => {
   });
 });
 
+describe("bookings", () => {
+  const booking = { warehouseId: 1, quantity: 2, recipientName: "Marketing" };
+
+  it("knows who took something or brought it back", () => {
+    for (const type of ["WITHDRAWAL", "RETURN"]) {
+      expect(ok(bookInput, { ...booking, articleId: 1, type })).toBe(true);
+      expect(ok(bookKitInput, { ...booking, kitId: 1, type })).toBe(true);
+    }
+    expect(ok(bookInput, { ...booking, articleId: 1, type: "RECEIPT" })).toBe(
+      false,
+    );
+    expect(ok(bookKitInput, { ...booking, kitId: 1, type: "RECEIPT" })).toBe(
+      false,
+    );
+  });
+});
+
 describe("lists", () => {
   it("reports an oversized list once instead of once per entry", () => {
     const oversized = Array<string>(10_000).fill("x");
@@ -179,5 +200,53 @@ describe("lists", () => {
 describe("defaults", () => {
   it("fills the defaults of an omitted input", () => {
     expect(apiKeyListInput.parse(undefined)).toEqual({ all: false });
+  });
+});
+
+describe("minimums as a table", () => {
+  const row = { articleId: 1, minQuantity: 5, targetQuantity: 10 };
+  const table = (...rows: object[]) => ({ warehouseId: 1, rows });
+
+  it("accepts rows with and without a target", () => {
+    const second = { articleId: 2, minQuantity: 5, targetQuantity: 0 };
+    expect(ok(updateManyStockSettingsInput, table(row, second))).toBe(true);
+  });
+  it("rejects a target below the minimum", () => {
+    const wrong = { ...row, targetQuantity: 4 };
+    expect(ok(updateManyStockSettingsInput, table(wrong))).toBe(false);
+  });
+  it("rejects an empty table and the same article twice", () => {
+    expect(ok(updateManyStockSettingsInput, table())).toBe(false);
+    expect(ok(updateManyStockSettingsInput, table(row, row))).toBe(false);
+  });
+});
+
+describe("isOtherDirectoryServer", () => {
+  const before = {
+    controllers: "dc1.example.com, dc2.example.com",
+    port: 389,
+    securityType: "TLS",
+  } as const;
+
+  it("looks at the servers, not at how the list is written", () => {
+    expect(
+      isOtherDirectoryServer(before, {
+        ...before,
+        controllers: "dc1.example.com;dc2.example.com ",
+      }),
+    ).toBe(false);
+  });
+
+  it("notices every change of where the password goes", () => {
+    for (const change of [
+      { controllers: "dc1.example.com" },
+      { controllers: "dc1.example.com, dc2.example.com, evil.example.org" },
+      { port: 636 },
+      { securityType: "NONE" as const },
+    ]) {
+      expect(isOtherDirectoryServer(before, { ...before, ...change })).toBe(
+        true,
+      );
+    }
   });
 });

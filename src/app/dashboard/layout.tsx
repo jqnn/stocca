@@ -5,6 +5,7 @@ import { auth } from "~/server/auth";
 import { redirect } from "next/navigation";
 import { SidebarInset, SidebarProvider } from "~/components/ui/sidebar";
 import { PageSlot } from "~/components/page-slot";
+import { NavigationWatch } from "~/components/navigation/navigation-watch";
 import { SidebarComponent } from "~/components/navigation/sidebar/sidebar";
 import { api, HydrateClient } from "~/trpc/server";
 import { DemoProvider } from "~/context/DemoProvider";
@@ -50,6 +51,7 @@ export default async function DashboardLayout({
     // React has taken over the page, which would then not match its HTML.
     api.profile.get.prefetch(),
     api.user.getRole.prefetch(),
+    api.settings.shared.prefetch(),
   ]);
 
   return (
@@ -61,6 +63,7 @@ export default async function DashboardLayout({
             : null
         }
       >
+        <NavigationWatch />
         <HydrateClient>
           <SidebarProvider>
             <SidebarComponent

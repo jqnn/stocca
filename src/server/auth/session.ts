@@ -10,6 +10,8 @@ export type SessionUser = {
 };
 
 export type Session = {
+  /** Id of the stored session (not its secret token); none for API keys. */
+  id?: string;
   user: SessionUser;
   /** ISO date when the session ends unless it is refreshed. */
   expires: string;

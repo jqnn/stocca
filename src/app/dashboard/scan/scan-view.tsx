@@ -17,6 +17,7 @@ import {
   IconPackages,
   IconPlus,
   IconRefresh,
+  IconTruckReturn,
   IconX,
 } from "@tabler/icons-react";
 import { Role, WarehouseRole } from "@prisma/client";
@@ -48,7 +49,57 @@ import {
 import { Label } from "~/components/ui/label";
 import { TICKET_MAX } from "~/lib/validators/limits";
 
-type Mode = "WITHDRAWAL" | "RECEIPT";
+type Mode = "WITHDRAWAL" | "RECEIPT" | "RETURN";
+
+/**
+ * Look and wording of each mode. Its colour frames the barcode field and the
+ * scanned article, so a wrong mode is noticed before booking.
+ */
+const MODES = {
+  WITHDRAWAL: {
+    icon: IconPackageExport,
+    iconClass: "text-red-600",
+    scanClass: "border-red-500/60 bg-red-500/5",
+    cardClass: "border-red-500/50",
+    buttonClass: "bg-red-600 hover:bg-red-700",
+    book: "inventory.scan.bookWithdrawal",
+    booked: "inventory.scan.withdrawn",
+    bookKit: "inventory.scan.bookKitWithdrawal",
+    kitBooked: "inventory.scan.kitWithdrawn",
+    person: {
+      label: "inventory.recipient.label",
+      hint: "inventory.recipient.stickyHint",
+    },
+  },
+  RECEIPT: {
+    icon: IconPackageImport,
+    iconClass: "text-emerald-600",
+    scanClass: "border-emerald-500/60 bg-emerald-500/5",
+    cardClass: "border-emerald-500/50",
+    buttonClass: "bg-emerald-600 hover:bg-emerald-700",
+    book: "inventory.scan.bookReceipt",
+    booked: "inventory.scan.received",
+    bookKit: "inventory.scan.bookKitReceipt",
+    kitBooked: "inventory.scan.kitReceived",
+    // a delivery comes from a supplier, not from a person
+    person: null,
+  },
+  RETURN: {
+    icon: IconTruckReturn,
+    iconClass: "text-indigo-600",
+    scanClass: "border-indigo-500/60 bg-indigo-500/5",
+    cardClass: "border-indigo-500/50",
+    buttonClass: "bg-indigo-600 hover:bg-indigo-700",
+    book: "inventory.scan.bookReturn",
+    booked: "inventory.scan.returned",
+    bookKit: "inventory.scan.bookKitReturn",
+    kitBooked: "inventory.scan.kitReturned",
+    person: {
+      label: "inventory.recipient.returnLabel",
+      hint: "inventory.recipient.returnStickyHint",
+    },
+  },
+} as const;
 type Article = NonNullable<RouterOutputs["article"]["byCode"]>;
 type Kit = NonNullable<RouterOutputs["kit"]["byCode"]>;
 
@@ -102,7 +153,7 @@ export function ScanView() {
   const [problem, setProblem] = React.useState<Problem | null>(null);
   const [done, setDone] = React.useState<Done[]>([]);
   const [camera, setCamera] = React.useState(false);
-  // recipient and ticket stay set for the following withdrawals
+  // person and ticket stay set for the following withdrawals and returns
   const [recipient, setRecipient] =
     React.useState<RecipientValue>(EMPTY_RECIPIENT);
   const [ticket, setTicket] = React.useState("");
@@ -182,10 +233,10 @@ export function ScanView() {
         warehouseId,
         quantity: entry.quantity,
         comment: entry.comment || null,
-        ...(mode === "WITHDRAWAL"
-          ? recipientPayload(recipient)
-          : { recipientUserId: null, recipientName: null }),
-        ticket: (mode === "WITHDRAWAL" && ticket.trim()) || null,
+        ...(MODES[mode].person && {
+          ...recipientPayload(recipient),
+          ticket: ticket.trim() || null,
+        }),
       });
       setPending(null);
       const ids = result.bookings.map((booking) => booking.id);
@@ -201,12 +252,10 @@ export function ScanView() {
         undone: false,
       };
       setDone((list) => [record, ...list].slice(0, 8));
-      const title = t(
-        mode === "WITHDRAWAL"
-          ? "inventory.scan.kitWithdrawn"
-          : "inventory.scan.kitReceived",
-        { quantity: entry.quantity, name: entry.kit.name },
-      );
+      const title = t(MODES[mode].kitBooked, {
+        quantity: entry.quantity,
+        name: entry.kit.name,
+      });
       const warnings = result.bookings.filter(
         (booking) => booking.negative || booking.belowMinimum,
       ).length;
@@ -265,7 +314,7 @@ export function ScanView() {
           warehouseId,
           quantity: entry.quantity,
           comment: entry.comment || null,
-          ...(mode === "WITHDRAWAL" && {
+          ...(MODES[mode].person && {
             ...recipientPayload(recipient),
             ticket: ticket.trim() || null,
           }),
@@ -285,16 +334,23 @@ export function ScanView() {
         setDone((list) => [record, ...list].slice(0, 8));
 
         const unit = t(`common.units.${entry.article.unit}`);
-        const title = t(
-          mode === "WITHDRAWAL"
-            ? "inventory.scan.withdrawn"
-            : "inventory.scan.received",
-          { quantity: entry.quantity, unit, name: entry.article.name },
-        );
-        const description = t("inventory.scan.stockNow", {
-          quantity: result.stockAfter,
+        const title = t(MODES[mode].booked, {
+          quantity: entry.quantity,
           unit,
+          name: entry.article.name,
         });
+        const description = [
+          t("inventory.scan.stockNow", { quantity: result.stockAfter, unit }),
+          // the rest of a partial delivery
+          ...(result.openOrder
+            ? [
+                t("inventory.scan.openOrder", {
+                  quantity: result.openOrder,
+                  unit,
+                }),
+              ]
+            : []),
+        ].join(" · ");
         const action = result.canUndo
           ? {
               label: t("inventory.scan.undo"),
@@ -317,9 +373,18 @@ export function ScanView() {
           });
         } else if (result.belowMinimum) {
           toast.warning(title, {
-            description: `${description} · ${t("inventory.scan.belowMinimum", {
-              minimum: result.minQuantity,
-            })}`,
+            description: [
+              description,
+              // the free stock counts, which can be less than the stock shown
+              ...(result.reserved > 0
+                ? [
+                    t("inventory.scan.reservedShort", {
+                      reserved: result.reserved,
+                    }),
+                  ]
+                : []),
+              t("inventory.scan.belowMinimum", { minimum: result.minQuantity }),
+            ].join(" · "),
             action,
             duration: 8000,
           });
@@ -465,7 +530,7 @@ export function ScanView() {
     );
   }
 
-  const withdrawal = mode === "WITHDRAWAL";
+  const { person, scanClass } = MODES[mode];
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -480,29 +545,27 @@ export function ScanView() {
           value={mode}
           onValueChange={setMode}
           className="h-10 self-stretch sm:ml-auto sm:self-auto [&>button]:h-9 [&>button]:flex-1"
-          options={[
-            {
-              value: "WITHDRAWAL",
-              label: t("common.bookingTypes.WITHDRAWAL"),
-              icon: <IconPackageExport className="text-red-600" />,
+          options={(["WITHDRAWAL", "RECEIPT", "RETURN"] as const).map(
+            (value) => {
+              const { icon: Icon, iconClass } = MODES[value];
+              return {
+                value,
+                label: t(`common.bookingTypes.${value}`),
+                icon: <Icon className={iconClass} />,
+              };
             },
-            {
-              value: "RECEIPT",
-              label: t("common.bookingTypes.RECEIPT"),
-              icon: <IconPackageImport className="text-emerald-600" />,
-            },
-          ]}
+          )}
         />
       </div>
 
-      {withdrawal && canBook && (
+      {person && canBook && (
         <div
           data-scan-card
           className="bg-muted/40 grid gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end"
         >
           <div className="grid gap-1.5">
             <Label htmlFor="scan-recipient" className="text-xs">
-              {t("inventory.recipient.label")}
+              {t(person.label)}
             </Label>
             <RecipientInput
               id="scan-recipient"
@@ -543,7 +606,7 @@ export function ScanView() {
             {t("inventory.recipient.reset")}
           </Button>
           <p className="text-muted-foreground text-xs sm:col-span-3">
-            {t("inventory.recipient.stickyHint")}
+            {t(person.hint)}
           </p>
         </div>
       )}
@@ -562,9 +625,7 @@ export function ScanView() {
         }}
         className={cn(
           "flex gap-2 rounded-xl border-2 p-2 transition-colors",
-          withdrawal
-            ? "border-red-500/60 bg-red-500/5"
-            : "border-emerald-500/60 bg-emerald-500/5",
+          scanClass,
         )}
       >
         <div className="relative flex-1">
@@ -761,7 +822,6 @@ function PendingCard({
   const t = useTranslations();
   const { article } = pending;
   const stock = article.stock;
-  const withdrawal = mode === "WITHDRAWAL";
   const setQuantity = (quantity: number) =>
     onChange({
       ...pending,
@@ -773,7 +833,7 @@ function PendingCard({
       data-scan-card
       className={cn(
         "bg-card flex flex-col gap-4 rounded-xl border-2 p-4 shadow-sm",
-        withdrawal ? "border-red-500/50" : "border-emerald-500/50",
+        MODES[mode].cardClass,
       )}
       onKeyDown={(event) => {
         if (
@@ -818,6 +878,7 @@ function PendingCard({
               value={stock?.quantity ?? 0}
               unit={article.unit}
               minQuantity={stock?.minQuantity ?? 0}
+              reserved={stock?.reserved ?? 0}
             />
             {stock && stock.reserved > 0 && (
               <span className="text-amber-700 dark:text-amber-400">
@@ -891,18 +952,11 @@ function PendingCard({
           onClick={onBook}
           className={cn(
             "h-12 flex-1 text-base text-white",
-            withdrawal
-              ? "bg-red-600 hover:bg-red-700"
-              : "bg-emerald-600 hover:bg-emerald-700",
+            MODES[mode].buttonClass,
           )}
         >
           <IconCheck aria-hidden="true" />
-          {t(
-            withdrawal
-              ? "inventory.scan.bookWithdrawal"
-              : "inventory.scan.bookReceipt",
-            { quantity: pending.quantity },
-          )}
+          {t(MODES[mode].book, { quantity: pending.quantity })}
         </Button>
         <Button
           type="button"
@@ -953,7 +1007,7 @@ function KitCard({
       data-scan-card
       className={cn(
         "bg-card flex flex-col gap-4 rounded-xl border-2 p-4 shadow-sm",
-        withdrawal ? "border-red-500/50" : "border-emerald-500/50",
+        MODES[mode].cardClass,
       )}
       onKeyDown={(event) => {
         if (
@@ -1068,18 +1122,11 @@ function KitCard({
           onClick={onBook}
           className={cn(
             "h-12 flex-1 text-base text-white",
-            withdrawal
-              ? "bg-red-600 hover:bg-red-700"
-              : "bg-emerald-600 hover:bg-emerald-700",
+            MODES[mode].buttonClass,
           )}
         >
           <IconCheck aria-hidden="true" />
-          {t(
-            withdrawal
-              ? "inventory.scan.bookKitWithdrawal"
-              : "inventory.scan.bookKitReceipt",
-            { quantity: pending.quantity },
-          )}
+          {t(MODES[mode].bookKit, { quantity: pending.quantity })}
         </Button>
         <Button
           type="button"

@@ -32,6 +32,7 @@ import {
   TableRow,
 } from "~/components/table/table";
 import { Quantity, StatusPill } from "~/components/inventory/format";
+import { MatchedDevice } from "~/components/inventory/matched-device";
 import { SearchInput } from "~/components/inventory/search-input";
 import { CategorySelect } from "~/components/inventory/category-select";
 import { LabelDialog } from "~/components/inventory/label-dialog";
@@ -272,6 +273,7 @@ export function ArticlesView() {
                             {article.manufacturer}
                           </span>
                         )}
+                        <MatchedDevice article={article} search={query} />
                       </TableCell>
                       <TableCell
                         className="text-muted-foreground max-w-48 truncate"

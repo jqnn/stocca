@@ -11,10 +11,12 @@ import {
   DEMO_CATEGORIES,
   DEMO_KITS,
   DEMO_RESERVATIONS,
+  DEMO_STOCKTAKES,
+  DEMO_TICKET_URL,
   DEMO_TRANSFERS,
   DEMO_USERS,
   DEMO_WAREHOUSES,
-  DEMO_WITHDRAWAL_COMMENTS,
+  DEMO_WITHDRAWAL_NOTES,
   type DemoArticle,
   type DemoStock,
   type DemoText,
@@ -47,6 +49,10 @@ export type DemoPlan = {
   kitItems: Prisma.KitItemCreateManyInput[];
   reservations: Prisma.ReservationCreateManyInput[];
   reservationItems: Prisma.ReservationItemCreateManyInput[];
+  stocktakes: Prisma.StocktakeCreateManyInput[];
+  stocktakeItems: Prisma.StocktakeItemCreateManyInput[];
+  /** Settings that differ from their defaults. */
+  settings: Prisma.SettingCreateManyInput[];
 };
 
 type Event = {
@@ -57,9 +63,20 @@ type Event = {
   quantity: number;
   userId: number;
   comment: string | null;
-  transferId?: string;
   /** The event a REVERSAL undoes. */
   reverses?: Event;
+  /** What else the booking refers to. */
+  refs?: Pick<
+    Prisma.BookingCreateManyInput,
+    | "transferId"
+    | "recipientName"
+    | "ticket"
+    | "reservationId"
+    | "stocktakeId"
+    | "orderedAt"
+    | "orderedQuantity"
+    | "orderedById"
+  >;
 };
 
 function indexOf<T extends { key: string }>(
@@ -167,6 +184,7 @@ export function planDemoData({
       manufacturerNumber: article.manufacturerNumber ?? null,
       supplier: article.supplier ?? null,
       orderUrl: article.orderUrl ?? null,
+      compatibleWith: article.compatibleWith?.join("\n") ?? null,
       active: article.active ?? true,
       labelPrinted: article.labelPrinted ?? true,
       createdById: userId(article.createdBy),
@@ -184,7 +202,7 @@ export function planDemoData({
       articleId: articleId(transfer.article),
       userId: userId(transfer.by),
       comment: null,
-      transferId: randomUUID(),
+      refs: { transferId: randomUUID() },
     };
     events.push(
       {
@@ -201,86 +219,6 @@ export function planDemoData({
       },
     );
   }
-
-  const stocks = DEMO_ARTICLES.flatMap((article, a) =>
-    article.stocks.map((stock, s) => {
-      const id = {
-        articleId: a + 1,
-        warehouseId: warehouseId(stock.warehouse),
-      };
-      events.push(
-        ...stockEvents(article, stock, {
-          ...id,
-          start: startOf(a),
-          seed: a * 3 + s,
-          at,
-          text,
-          bookers: bookers(stock.warehouse),
-        }),
-      );
-      return {
-        ...id,
-        quantity: stock.final,
-        minQuantity: stock.min ?? 0,
-        // order up to twice the minimum
-        targetQuantity: (stock.min ?? 0) * 2,
-        location: stock.location ? text(stock.location) : null,
-        orderedQuantity: stock.ordered?.quantity ?? null,
-        orderedAt: stock.ordered
-          ? new Date(at(stock.ordered.daysAgo, 10, 30))
-          : null,
-        orderedById: stock.ordered ? userId(stock.ordered.by) : null,
-      };
-    }),
-  );
-
-  // journal order; the sort is stable, so equal times keep their order
-  events.sort((a, b) => a.time - b.time);
-  const ids = new Map(events.map((event, index) => [event, index + 1]));
-  const running = new Map<string, number>();
-  const bookings = events.map((event) => {
-    const key = `${event.articleId}:${event.warehouseId}`;
-    const stockAfter = (running.get(key) ?? 0) + event.quantity;
-    running.set(key, stockAfter);
-    return {
-      id: ids.get(event)!,
-      type: event.type,
-      articleId: event.articleId,
-      warehouseId: event.warehouseId,
-      quantity: event.quantity,
-      stockAfter,
-      comment: event.comment,
-      userId: event.userId,
-      createdAt: new Date(event.time),
-      transferId: event.transferId ?? null,
-      reversalOfId: event.reverses ? ids.get(event.reverses)! : null,
-    };
-  });
-
-  for (const stock of stocks) {
-    const journal = running.get(`${stock.articleId}:${stock.warehouseId}`);
-    if ((journal ?? 0) !== stock.quantity) {
-      throw new Error(
-        `Demo stock of article ${stock.articleId} in warehouse ${stock.warehouseId} does not add up.`,
-      );
-    }
-  }
-
-  const kits = DEMO_KITS.map((kit, index) => ({
-    id: index + 1,
-    code: `SET-${String(index + 1).padStart(5, "0")}`,
-    name: text(kit.name),
-    description: text(kit.description),
-    createdById: userId(kit.createdBy),
-    createdAt: new Date(at(30, 14, index)),
-  }));
-  const kitItems = DEMO_KITS.flatMap((kit, index) =>
-    kit.items.map((item) => ({
-      kitId: index + 1,
-      articleId: articleId(item.article),
-      quantity: item.quantity,
-    })),
-  );
 
   const reservations = DEMO_RESERVATIONS.map((reservation, index) => {
     const due = new Date(now + reservation.dueInDays * DAY);
@@ -303,6 +241,172 @@ export function planDemoData({
       reservationId: index + 1,
       articleId: articleId(item.article),
       quantity: item.quantity,
+      issued: item.issued ?? 0,
+    })),
+  );
+  DEMO_RESERVATIONS.forEach((reservation, index) => {
+    const { id, warehouseId, title, recipientName, ticket } =
+      reservations[index]!;
+    for (const item of reservation.items) {
+      if (!item.issued) continue;
+      events.push({
+        time: at(1, 15, 20),
+        type: "WITHDRAWAL",
+        articleId: articleId(item.article),
+        warehouseId,
+        quantity: -item.issued,
+        userId: userId(reservation.issuedBy ?? reservation.createdBy),
+        comment: title,
+        refs: { reservationId: id, recipientName, ticket },
+      });
+    }
+  });
+
+  const stocktakes = DEMO_STOCKTAKES.map((stocktake, index) => ({
+    id: index + 1,
+    warehouseId: warehouseId(stocktake.warehouse),
+    status: "COMPLETED" as const,
+    comment: text(stocktake.comment),
+    blind: stocktake.blind,
+    createdById: userId(stocktake.managedBy),
+    createdAt: new Date(at(stocktake.daysAgo, 13, 45)),
+    closedById: userId(stocktake.managedBy),
+    closedAt: new Date(at(stocktake.daysAgo, 15, 30)),
+  }));
+  DEMO_STOCKTAKES.forEach((stocktake, index) => {
+    const { id, warehouseId, comment, closedAt } = stocktakes[index]!;
+    for (const [article, difference] of Object.entries(stocktake.differences)) {
+      events.push({
+        time: closedAt.getTime(),
+        type: "ADJUSTMENT",
+        articleId: articleId(article),
+        warehouseId,
+        quantity: difference,
+        userId: userId(stocktake.managedBy),
+        comment,
+        refs: { stocktakeId: id },
+      });
+    }
+  });
+
+  /** Sum of the events of one stock, optionally only of those before `time`. */
+  const change = (
+    stock: { articleId: number; warehouseId: number },
+    time = Infinity,
+  ) =>
+    events
+      .filter(
+        (event) =>
+          event.articleId === stock.articleId &&
+          event.warehouseId === stock.warehouseId &&
+          event.time < time,
+      )
+      .reduce((sum, event) => sum + event.quantity, 0);
+
+  const stocks = DEMO_ARTICLES.flatMap((article, a) =>
+    article.stocks.map((stock, s) => {
+      const id = {
+        articleId: a + 1,
+        warehouseId: warehouseId(stock.warehouse),
+      };
+      const order = {
+        orderedQuantity: stock.ordered?.quantity ?? null,
+        orderedAt: stock.ordered
+          ? new Date(at(stock.ordered.daysAgo, 10, 30))
+          : null,
+        orderedById: stock.ordered ? userId(stock.ordered.by) : null,
+      };
+      events.push(
+        ...stockEvents(article, stock, {
+          ...id,
+          start: startOf(a),
+          seed: a * 3 + s,
+          at,
+          text,
+          bookers: bookers(stock.warehouse),
+          order,
+          // transfers, reservations and stocktakes
+          otherChanges: change(id),
+        }),
+      );
+      return {
+        ...id,
+        quantity: stock.final,
+        minQuantity: stock.min ?? 0,
+        // order up to twice the minimum
+        targetQuantity: (stock.min ?? 0) * 2,
+        location: stock.location ? text(stock.location) : null,
+        ...order,
+      };
+    }),
+  );
+
+  // journal order; the sort is stable, so equal times keep their order
+  events.sort((a, b) => a.time - b.time);
+  const ids = new Map(events.map((event, index) => [event, index + 1]));
+  const running = new Map<string, number>();
+  const bookings = events.map((event) => {
+    const key = `${event.articleId}:${event.warehouseId}`;
+    const stockAfter = (running.get(key) ?? 0) + event.quantity;
+    running.set(key, stockAfter);
+    return {
+      id: ids.get(event)!,
+      type: event.type,
+      articleId: event.articleId,
+      warehouseId: event.warehouseId,
+      quantity: event.quantity,
+      stockAfter,
+      comment: event.comment,
+      userId: event.userId,
+      createdAt: new Date(event.time),
+      reversalOfId: event.reverses ? ids.get(event.reverses)! : null,
+      ...event.refs,
+    };
+  });
+
+  for (const stock of stocks) {
+    const journal = running.get(`${stock.articleId}:${stock.warehouseId}`);
+    if ((journal ?? 0) !== stock.quantity) {
+      throw new Error(
+        `Demo stock of article ${stock.articleId} in warehouse ${stock.warehouseId} does not add up.`,
+      );
+    }
+  }
+
+  // everything the warehouse holds, one article after the other
+  const stocktakeItems = DEMO_STOCKTAKES.flatMap((stocktake, index) =>
+    stocks
+      .filter((stock) => stock.warehouseId === stocktakes[index]!.warehouseId)
+      .map((stock, i) => {
+        const countedAt = at(stocktake.daysAgo, 14, i * 3);
+        const stockAtCount = change(stock, countedAt);
+        const { key } = DEMO_ARTICLES[stock.articleId - 1]!;
+        return {
+          stocktakeId: stocktakes[index]!.id,
+          articleId: stock.articleId,
+          counted: stockAtCount + (stocktake.differences[key] ?? 0),
+          stockAtCount,
+          countedById: userId(
+            stocktake.countedBy[i % stocktake.countedBy.length]!,
+          ),
+          updatedAt: new Date(countedAt),
+        };
+      }),
+  );
+
+  const kits = DEMO_KITS.map((kit, index) => ({
+    id: index + 1,
+    code: `SET-${String(index + 1).padStart(5, "0")}`,
+    name: text(kit.name),
+    description: text(kit.description),
+    createdById: userId(kit.createdBy),
+    createdAt: new Date(at(30, 14, index)),
+  }));
+  const kitItems = DEMO_KITS.flatMap((kit, index) =>
+    kit.items.map((item) => ({
+      kitId: index + 1,
+      articleId: articleId(item.article),
+      quantity: item.quantity,
     })),
   );
 
@@ -319,6 +423,9 @@ export function planDemoData({
     kitItems,
     reservations,
     reservationItems,
+    stocktakes,
+    stocktakeItems,
+    settings: [{ key: "ticketUrlTemplate", value: DEMO_TICKET_URL }],
   };
 }
 
@@ -327,8 +434,9 @@ function rank(role: WarehouseRole) {
 }
 
 /**
- * The bookings of one stock: the initial count, receipts, a correction, a
- * reversed mistake and the withdrawals that bring it down to `final`.
+ * The bookings of one stock: the initial count, receipts, a return, a
+ * correction, a reversed mistake and the withdrawals that bring it down to
+ * `final`.
  */
 function stockEvents(
   article: DemoArticle,
@@ -342,6 +450,14 @@ function stockEvents(
     text: (value: DemoText) => string;
     /** Users who may book here; the first one is in charge. */
     bookers: number[];
+    /** The pending order of the stock. */
+    order: {
+      orderedQuantity: number | null;
+      orderedAt: Date | null;
+      orderedById: number | null;
+    };
+    /** Change of the stock by bookings that are planned elsewhere. */
+    otherChanges: number;
   },
 ): Event[] {
   const { at, text, bookers, seed, start } = context;
@@ -369,6 +485,24 @@ function stockEvents(
       type: "RECEIPT",
       quantity: receipt.quantity,
       userId: manager,
+      // the booking keeps what it settled of the order
+      refs: receipt.ofOrder
+        ? { ...context.order, orderedQuantity: receipt.quantity }
+        : undefined,
+    });
+  }
+  if (stock.returned) {
+    events.push({
+      ...base,
+      time: at(stock.returned.daysAgo, 13, 10),
+      type: "RETURN",
+      quantity: stock.returned.quantity,
+      userId: manager,
+      comment: text(stock.returned.comment),
+      refs: {
+        recipientName: text(stock.returned.from),
+        ticket: stock.returned.ticket,
+      },
     });
   }
   if (stock.adjustment) {
@@ -401,22 +535,9 @@ function stockEvents(
     });
   }
 
-  // the transfer bookings themselves are created once for both warehouses
-  const transferred = DEMO_TRANSFERS.filter(
-    (transfer) => transfer.article === article.key,
-  ).reduce(
-    (sum, transfer) =>
-      sum +
-      (transfer.to === stock.warehouse ? transfer.quantity : 0) -
-      (transfer.from === stock.warehouse ? transfer.quantity : 0),
-    0,
-  );
-
   let remaining =
-    stock.initial +
-    (stock.receipts ?? []).reduce((sum, receipt) => sum + receipt.quantity, 0) +
-    (stock.adjustment?.delta ?? 0) +
-    transferred -
+    events.reduce((sum, event) => sum + event.quantity, 0) +
+    context.otherChanges -
     stock.final;
   if (remaining < 0) {
     throw new Error(
@@ -438,18 +559,21 @@ function stockEvents(
       ((start - 1) * (sizes.length - 1 - i)) / sizes.length,
     );
     const turn = i + seed;
+    const note =
+      turn % 3 === 0
+        ? DEMO_WITHDRAWAL_NOTES[(turn / 3) % DEMO_WITHDRAWAL_NOTES.length]!
+        : {};
     events.push({
       ...base,
       time: at(days, 8 + ((i * 5 + seed) % 9), (i * 17 + seed * 7) % 60),
       type: "WITHDRAWAL",
       quantity: -size,
       userId: bookers[turn % bookers.length]!,
-      comment:
-        turn % 3 === 0
-          ? text(
-              DEMO_WITHDRAWAL_COMMENTS[turn % DEMO_WITHDRAWAL_COMMENTS.length]!,
-            )
-          : null,
+      comment: note.comment ? text(note.comment) : null,
+      refs: {
+        recipientName: note.recipient ? text(note.recipient) : null,
+        ticket: note.ticket ?? null,
+      },
     });
   });
 

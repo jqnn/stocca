@@ -30,6 +30,7 @@ import {
   StatusPill,
 } from "~/components/inventory/format";
 import { ConfirmDialog } from "~/components/inventory/confirm-dialog";
+import { TicketNumber } from "~/components/inventory/ticket-number";
 import { LoadMore } from "~/components/states/load-more";
 import { cn } from "~/lib/utils";
 
@@ -72,17 +73,16 @@ export function JournalList({
 
   const head = (
     <TableRow className="hover:bg-transparent">
-      <TableHead>{t("inventory.journal.when")}</TableHead>
+      <TableHead>{t("inventory.journal.booked")}</TableHead>
       <TableHead>{t("common.type")}</TableHead>
       {showArticle && <TableHead>{t("inventory.journal.article")}</TableHead>}
       {showWarehouse && <TableHead>{t("inventory.warehouse")}</TableHead>}
       <TableHead className="text-right">
         {t("inventory.journal.quantity")}
       </TableHead>
-      <TableHead className="text-right">
+      <TableHead className="text-right whitespace-normal">
         {t("inventory.journal.stockAfter")}
       </TableHead>
-      <TableHead>{t("common.user")}</TableHead>
       {/* takes the space left over and truncates, so the actions stay visible */}
       <TableHead className="w-full">{t("inventory.journal.details")}</TableHead>
       <TableHead>
@@ -101,13 +101,12 @@ export function JournalList({
           rows={3}
           head={head}
           cells={[
-            { width: "w-24" },
+            { width: "w-24", sub: "w-20" },
             { shape: "pill", width: "w-20" },
-            ...(showArticle ? [{ width: "w-40" }] : []),
+            ...(showArticle ? [{ width: "w-40", sub: "w-16" }] : []),
             ...(showWarehouse ? [{ width: "w-24" }] : []),
             { width: "w-8", align: "right" },
             { width: "w-8", align: "right" },
-            { width: "w-24" },
             { width: "w-32" },
             { shape: "icon", width: "w-9", align: "right" },
           ]}
@@ -134,14 +133,17 @@ export function JournalList({
                     key={entry.id}
                     className={cn(entry.reversedBy && "text-muted-foreground")}
                   >
-                    <TableCell className="text-xs tabular-nums">
-                      {format.dateTime(entry.createdAt, {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
+                    <TableCell className="text-xs">
+                      <div className="tabular-nums">
+                        {format.dateTime(entry.createdAt, {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </div>
+                      <BookedBy user={entry.user} />
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-col items-start gap-1">
                         <BookingTypeBadge type={entry.type} />
                         {entry.reversedBy && (
                           <StatusPill tone="muted">
@@ -151,17 +153,15 @@ export function JournalList({
                       </div>
                     </TableCell>
                     {showArticle && (
-                      <TableCell
-                        className="max-w-64 truncate"
-                        title={entry.article.name}
-                      >
+                      <TableCell className="max-w-56">
                         <Link
                           href={`/dashboard/articles/${entry.article.id}`}
-                          className="hover:underline"
+                          className="block truncate hover:underline"
+                          title={entry.article.name}
                         >
                           {entry.article.name}
                         </Link>
-                        <span className="text-muted-foreground ml-1.5 font-mono text-[11px]">
+                        <span className="text-muted-foreground font-mono text-xs">
                           {entry.article.code}
                         </span>
                       </TableCell>
@@ -179,11 +179,6 @@ export function JournalList({
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {format.number(entry.stockAfter)}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground max-w-40 truncate">
-                      {entry.user?.displayName ??
-                        entry.user?.userName ??
-                        t("common.unknown")}
                     </TableCell>
                     <TableCell className="text-muted-foreground w-full max-w-0">
                       <BookingDetails entry={entry} />
@@ -251,29 +246,51 @@ export function JournalList({
   );
 }
 
-/** Recipient, ticket and comment of a booking, on one truncated line. */
+function BookedBy({ user }: { user: Entry["user"] }) {
+  const t = useTranslations("common");
+  const name = user?.displayName ?? user?.userName ?? t("unknown");
+  return (
+    <div className="text-muted-foreground max-w-32 truncate" title={name}>
+      {name}
+    </div>
+  );
+}
+
+/** Recipient and ticket of a booking with the comment below them. */
 function BookingDetails({ entry }: { entry: Entry }) {
+  const t = useTranslations("inventory.journal");
   const recipient = entry.recipientUser
     ? (entry.recipientUser.displayName ?? entry.recipientUser.userName)
     : entry.recipientName;
-  const title = [recipient, entry.ticket, entry.comment]
+  const title = [
+    recipient &&
+      t(entry.type === "RETURN" ? "returnedBy" : "issuedTo", {
+        name: recipient,
+      }),
+    entry.ticket,
+    entry.comment,
+  ]
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="flex min-w-0 items-center gap-2" title={title || undefined}>
-      {recipient && (
-        <span className="text-foreground inline-flex max-w-48 shrink-0 items-center gap-1">
-          <IconUser className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{recipient}</span>
-        </span>
+    <div title={title || undefined}>
+      {(recipient ?? entry.ticket) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          {recipient && (
+            <span className="text-foreground inline-flex max-w-full min-w-0 items-center gap-1">
+              <IconUser className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{recipient}</span>
+            </span>
+          )}
+          {entry.ticket && (
+            <span className="bg-muted inline-flex max-w-full min-w-0 items-center gap-1 rounded px-1.5 font-mono text-[11px]">
+              <IconTicket className="size-3 shrink-0" aria-hidden="true" />
+              <TicketNumber ticket={entry.ticket} className="truncate" />
+            </span>
+          )}
+        </div>
       )}
-      {entry.ticket && (
-        <span className="bg-muted inline-flex max-w-40 shrink-0 items-center gap-1 rounded px-1.5 font-mono text-[11px]">
-          <IconTicket className="size-3 shrink-0" aria-hidden="true" />
-          <span className="truncate">{entry.ticket}</span>
-        </span>
-      )}
-      {entry.comment && <span className="truncate">{entry.comment}</span>}
+      {entry.comment && <div className="truncate">{entry.comment}</div>}
     </div>
   );
 }

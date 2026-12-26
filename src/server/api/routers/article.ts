@@ -25,6 +25,7 @@ import {
 import { getSettings } from "~/server/settings";
 import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
 import { articleCode } from "~/lib/article-code";
+import { searchWords } from "~/lib/article-search";
 import { actorOf, audit } from "~/server/audit";
 import { withConflict } from "~/server/api/prisma-errors";
 import { assertArticleMediaAllowedInDemo } from "~/server/demo/guard";
@@ -40,19 +41,26 @@ const articleListSelect = {
   labelPrinted: true,
   manufacturer: true,
   manufacturerNumber: true,
+  compatibleWith: true,
   category: { select: { id: true, name: true } },
 } satisfies Prisma.ArticleSelect;
 
+/**
+ * Every word has to occur, but each may be in another field: "HP M404" finds
+ * the toner by HP that fits a "LaserJet Pro M404dn".
+ */
 function searchWhere(search: string | undefined): Prisma.ArticleWhereInput {
-  if (!search) return {};
   return {
-    OR: [
-      { name: { contains: search } },
-      { code: { contains: search } },
-      { manufacturer: { contains: search } },
-      { manufacturerNumber: { contains: search } },
-      { supplier: { contains: search } },
-    ],
+    AND: searchWords(search).map((word) => ({
+      OR: [
+        { name: { contains: word } },
+        { code: { contains: word } },
+        { manufacturer: { contains: word } },
+        { manufacturerNumber: { contains: word } },
+        { supplier: { contains: word } },
+        { compatibleWith: { contains: word } },
+      ],
+    })),
   };
 }
 
@@ -123,6 +131,7 @@ const EDITABLE_FIELDS = [
   "manufacturer",
   "manufacturerNumber",
   "supplier",
+  "compatibleWith",
   "orderUrl",
   "image",
 ] as const;

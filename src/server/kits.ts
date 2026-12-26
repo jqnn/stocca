@@ -54,13 +54,16 @@ export function kitsAvailable(
   );
 }
 
-/** Withdraws (or receives) `quantity` kits in one transaction. */
+/** Withdraws, receives or takes back `quantity` kits in one transaction. */
 export function bookKit(
   db: Db,
   input: {
     kitId: number;
     warehouseId: number;
-    type: typeof BookingType.WITHDRAWAL | typeof BookingType.RECEIPT;
+    type:
+      | typeof BookingType.WITHDRAWAL
+      | typeof BookingType.RECEIPT
+      | typeof BookingType.RETURN;
     quantity: number;
     comment?: string | null;
     userId: number;
@@ -88,9 +91,9 @@ export function bookKit(
       });
     }
     const recipient =
-      input.type === BookingType.WITHDRAWAL
-        ? await resolveRecipient(tx, input)
-        : { ticket: input.ticket ?? null };
+      input.type === BookingType.RECEIPT
+        ? { ticket: input.ticket ?? null }
+        : await resolveRecipient(tx, input);
 
     const results: BookingResult[] = [];
     for (const line of kitLines(kit.items, input.quantity)) {

@@ -79,27 +79,28 @@ The full functional specification is available in [`docs/SPEC.md`](docs/SPEC.md)
 ### Inventory
 
 - **Global item catalog** with category, unit, manufacturer, supplier, order link and image. Items are deactivated, never deleted, so the history stays intact.
-- **Multiple warehouses** with their own stock levels, minimum stock and target stock. Warehouses are archived rather than deleted once their stock is zero.
-- **Complete booking journal** covering withdrawals, receipts, transfers, initial stock, corrections and reversals, filterable and searchable. Negative stock is allowed with a warning, so real-world mistakes never block a booking.
-- **Recipient and ticket tracking:** withdrawals record a recipient (user or free text) and a ticket number for traceability.
+- **Search by device:** note which devices an item fits, and entering a printer model finds its toner.
+- **Multiple warehouses** with their own stock levels, minimum stock and target stock, edited per item or for a whole warehouse in one table. Warehouses are archived rather than deleted once their stock is zero.
+- **Complete booking journal** covering withdrawals, receipts, returns, transfers, initial stock, corrections and reversals, filterable and searchable. Negative stock is allowed with a warning, so real-world mistakes never block a booking.
+- **Recipient and ticket tracking:** withdrawals and returns record a person (user or free text) and a ticket number, which can link to your help desk. The names can be removed automatically after a period of your choice.
 
 ### Scanning and labels
 
-- **Scan page** for USB hand scanners (keyboard input) and phone cameras, in withdrawal or receipt mode. Scanning the same code again raises the quantity; scanning a different item books the previous one.
+- **Scan page** for USB hand scanners (keyboard input) and phone cameras, in withdrawal, receipt or return mode. Scanning the same code again raises the quantity; scanning a different item books the previous one.
 - **Code128 labels** as PDF, either on A4 sheets (default: Avery 3474, 3 × 8) with a selectable start position or as single labels. A test sheet with frames helps calibrate printers.
 
 ### Operations
 
-- **Stocktaking by scan:** count a warehouse with the scanner; differences are booked when the stocktake is completed.
+- **Stocktaking by scan:** count a warehouse with the scanner, optionally without showing the stock on record; differences are booked when the stocktake is completed. Count lists are available as PDF, the protocol as PDF or CSV.
 - **Kits:** bundle several items under one barcode (`SET-…`), for example a workstation kit, and book them with a single scan.
-- **Reservations:** set stock aside for planned rollouts and issue it in one step later.
-- **Reordering:** reorder list with suggested order quantities based on target stock, an "ordered" marker and a daily summary email to warehouse managers.
-- **CSV export** of stock and bookings (semicolon-separated, UTF-8, Excel-compatible).
+- **Reservations:** set stock aside for planned rollouts and issue it later, all at once or in parts. An email reminds you before the due date.
+- **Reordering:** reorder list with suggested order quantities based on target stock, pending orders with partial deliveries and a daily summary email to warehouse managers. If another warehouse has a surplus, the list offers a transfer instead.
+- **CSV export** of stock (today's or that of any past day), bookings and stocktakes (semicolon-separated, UTF-8, Excel-compatible).
 
 ### Administration
 
 - **Role-based access control** with global roles (`ADMINISTRATOR`, `OPERATOR`, `USER`) and per-warehouse roles (manager, staff, reader). Every user can read every warehouse; administrators manage every warehouse.
-- **Authentication** with local accounts, Active Directory or LDAP, including just-in-time provisioning and periodic directory sync.
+- **Authentication** with local accounts, Active Directory or LDAP, including just-in-time provisioning, periodic directory sync and a connection check. Local users change their own password; administrators can reset it.
 - **Audit log**, configurable login and request rate limits, and a database page that shows the migration state and checks schema integrity.
 - **REST API** with personal API keys (optionally read-only and expiring) and **webhooks** for Microsoft Teams, Slack or your own services.
 
@@ -117,7 +118,7 @@ flowchart LR
         UI[Next.js App Router<br/>React UI]
         T[tRPC API]
         R["REST API<br/>/api/v1"]
-        J[Background jobs<br/>daily digest, directory sync]
+        J[Background jobs<br/>daily emails, directory sync,<br/>cleanup]
     end
 
     DB[(MySQL / MariaDB)]
@@ -207,11 +208,12 @@ Open <http://localhost:3000/setup> to create the first administrator.
 
    | Section | What to check |
    |---|---|
-   | Items & bookings | Barcode prefix (default `IT-`; a new prefix applies to new items only) and the reversal window for staff. |
+   | Items & bookings | Barcode prefix (default `IT-`; a new prefix applies to new items only), the reversal window for staff and the address of a ticket in your help desk, e.g. `https://tickets.example.com/{ticket}`. |
    | Labels | Sheet and single-label dimensions. Print a **test sheet** at *Actual size* (100 %) to verify them on your printer. |
-   | Notifications and email server | Time of the daily summary email and the SMTP server. Send a test email to verify the connection. |
+   | Notifications and email server | Time of the daily summary email, how many days before their due date reservations are announced, and the SMTP server. Send a test email to verify the connection. |
+   | Privacy | After how many days the names of recipients are removed from bookings and closed reservations. Off by default; removed names cannot be restored. |
 
-   To sign users in through Active Directory or LDAP, add a connection under **Authentication methods**.
+   To sign users in through Active Directory or LDAP, add a connection under **Authentication methods**. stocca checks it right away; **Check connection** repeats the check at any time, for example after the password of the service account has changed.
 
 3. **Create categories and warehouses.** The *Create warehouses* setting controls which global role may create them (default: `OPERATOR`).
 
@@ -304,17 +306,18 @@ Images are tagged `latest` (branch `main`), `development` (branch `development`)
 <details>
 <summary><strong>Demo mode behavior</strong></summary>
 
-- **Sample data:** an IT department with three active warehouses and one archived warehouse, categories, consumables and several weeks of bookings (withdrawals, receipts, transfers, a stocktaking correction and a reversal), two kits and an open reservation. Some items are below their minimum stock, some already reordered.
+- **Sample data:** an IT department with three active warehouses and one archived warehouse, categories, consumables and several weeks of bookings (withdrawals, receipts, transfers, a return, corrections and a reversal), a completed stocktake, two kits and two open reservations, one of them partly issued. Some items are below their minimum stock, some are already reordered, and one order has arrived in part.
 - **Accounts:** `admin`, `demo` (operator and manager of the main warehouse) and three sample colleagues who cannot sign in. The sign-in page offers one-click login for `admin` and `demo`.
 - **Setup:** migrations are applied and the sample data is loaded on start; `/setup` is skipped.
-- **Automatic reset:** all data is replaced on start and every `DEMO_RESET_INTERVAL` minutes, unless a migration is pending. Accounts, warehouses and items keep their IDs, so visitors stay signed in. A countdown in the sidebar shows the next reset. Directory sync, audit log cleanup and the daily email are disabled.
+- **Automatic reset:** all data is replaced on start and every `DEMO_RESET_INTERVAL` minutes, unless a migration is pending. Accounts, warehouses and items keep their IDs, so visitors stay signed in. A countdown in the sidebar shows the next reset. Directory sync, the cleanup jobs and the daily emails are disabled.
 - **Locked features**, because visitors could misuse them:
   - adding item photos and order links (visible to every visitor); the sample order links remain,
   - SMTP settings and test emails (the server could send mail to arbitrary addresses),
-  - adding AD/LDAP connections (the server could connect to arbitrary hosts),
+  - adding, editing and checking AD/LDAP connections (the server could connect to arbitrary hosts),
   - creating API keys, enabling the REST API and configuring webhooks (the server could call arbitrary URLs),
   - changing the rate limits (they protect the demo from its own visitors),
-  - deactivating the `admin` and `demo` accounts or changing their role or email address.
+  - changing the address of the help desk (ticket numbers could lead visitors to any website),
+  - deactivating the `admin` and `demo` accounts or changing their role, email address or password.
 
 </details>
 
@@ -344,7 +347,7 @@ Administrators can send events to Microsoft Teams (Adaptive Card), Slack (Incomi
 | `stock.below_minimum` | A booking takes stock below its minimum |
 | `stock.daily_digest` | Daily, per warehouse with items below minimum |
 | `stocktake.completed` | A stocktake was completed |
-| `reservation.created` / `.fulfilled` / `.cancelled` | Reservation lifecycle |
+| `reservation.created` / `.due` / `.fulfilled` / `.cancelled` | Reservation lifecycle; `.due` is the reminder before the due date |
 
 ## Development
 
@@ -418,6 +421,7 @@ The Trivy scan fails on high and critical vulnerabilities that already have a fi
 ## Security
 
 - Passwords are hashed with Argon2; API keys are stored as SHA-256 hashes only.
+- Changing a password ends the user's other sessions; a reset by an administrator ends all of them.
 - Login and request rate limits are configurable by administrators.
 - Users are deactivated rather than deleted, and administrative actions are recorded in the audit log.
 - The production image runs as a non-root user and contains no package manager.

@@ -18,6 +18,7 @@ import {
   IconShoppingCart,
   IconShoppingCartOff,
   IconStack2,
+  IconTruckReturn,
 } from "@tabler/icons-react";
 import { WarehouseRole } from "@prisma/client";
 import { api, type RouterOutputs } from "~/trpc/react";
@@ -45,6 +46,7 @@ import { LabelDialog } from "~/components/inventory/label-dialog";
 import { ConfirmDialog } from "~/components/inventory/confirm-dialog";
 import { JournalList } from "~/components/inventory/journal-list";
 import { showInventoryError } from "~/components/inventory/errors";
+import { compatibleDevices } from "~/lib/article-search";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import { ArticleFormDialog } from "~/app/dashboard/articles/article-form-dialog";
 import {
@@ -95,12 +97,23 @@ function LoadedArticle({ article }: { article: Article }) {
     void utils.booking.journal.invalidate();
   }, [utils, id]);
 
+  const devices = compatibleDevices(article.compatibleWith);
   const facts: [string, React.ReactNode][] = [
     [t("inventory.articles.code"), <code key="code">{article.code}</code>],
     [t("inventory.articles.category"), article.category.name],
     [t("inventory.articles.unit"), t(`common.unitNames.${article.unit}`)],
     [t("inventory.articles.manufacturer"), article.manufacturer],
     [t("inventory.articles.manufacturerNumber"), article.manufacturerNumber],
+    [
+      t("inventory.articles.compatibleWith"),
+      devices.length > 0 && (
+        <ul key="devices">
+          {devices.map((device, index) => (
+            <li key={index}>{device}</li>
+          ))}
+        </ul>
+      ),
+    ],
     [t("inventory.articles.supplier"), article.supplier],
     [
       t("inventory.articles.orderUrl"),
@@ -255,6 +268,7 @@ function LoadedArticle({ article }: { article: Article }) {
                           value={row.quantity}
                           unit={article.unit}
                           minQuantity={row.minQuantity}
+                          reserved={row.reserved}
                         />
                       </TableCell>
                       <TableCell className="text-muted-foreground text-right tabular-nums">
@@ -453,6 +467,10 @@ function RowMenu({
             <DropdownMenuItem onSelect={() => onAction("RECEIPT")}>
               <IconPackageImport aria-hidden="true" />
               {t("common.bookingTypes.RECEIPT")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onAction("RETURN")}>
+              <IconTruckReturn aria-hidden="true" />
+              {t("common.bookingTypes.RETURN")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onAction("INITIAL")}>
               <IconStack2 aria-hidden="true" />

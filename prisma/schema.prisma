@@ -144,6 +144,9 @@ model Article {
   manufacturerNumber String?
   supplier           String?
   orderUrl           String?           @db.Text
+  /// Free text: devices the article is made for, e.g. the printer models of a
+  /// toner. Found by the search.
+  compatibleWith     String?           @db.Text
   /// A downscaled photo as a data URL (see src/lib/article-image.ts).
   image              String?           @db.MediumText
   active             Boolean           @default(true)
@@ -178,7 +181,9 @@ model Stock {
   targetQuantity  Int       @default(0)
   /// Free text, e.g. "shelf 3, bin B".
   location        String?
-  /// Set while a reorder is pending; cleared by the next goods receipt.
+  /// Set while a reorder is pending. `orderedQuantity` is what has not arrived
+  /// yet (null if no quantity was noted); goods receipts lower it and end the
+  /// order once nothing is left.
   orderedQuantity Int?
   orderedAt       DateTime?
   orderedById     Int?
@@ -189,8 +194,9 @@ model Stock {
   @@index([warehouseId])
 }
 
-/// Journal of every stock movement. Rows are never changed or deleted; a
-/// mistake is undone with a REVERSAL booking.
+/// Journal of every stock movement. Rows are never deleted and their
+/// quantities never change; a mistake is undone with a REVERSAL booking. Only
+/// the recipient of an old booking is removed (see src/server/recipient-retention.ts).
 model Booking {
   id              Int          @id @default(autoincrement())
   type            BookingType
@@ -205,8 +211,8 @@ model Booking {
   comment         String?      @db.Text
   userId          Int?
   user            User?        @relation("BookingUser", fields: [userId], references: [id], onDelete: SetNull)
-  /// Who received a withdrawal: a stocca user, or else free text in
-  /// `recipientName` (e.g. an external person or a department).
+  /// Who received a withdrawal or handed back a return: a stocca user, or else
+  /// free text in `recipientName` (e.g. an external person or a department).
   recipientUserId Int?
   recipientUser   User?        @relation("BookingRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
   recipientName   String?
@@ -221,6 +227,12 @@ model Booking {
   /// The reservation whose issue booked this withdrawal.
   reservationId   Int?
   reservation     Reservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  /// The pending order a receipt was counted against, so that reversing the
+  /// receipt opens it again. `orderedQuantity` are the pieces it settled (null
+  /// if the order had no quantity). No foreign key: only a copy.
+  orderedAt       DateTime?
+  orderedQuantity Int?
+  orderedById     Int?
   createdAt       DateTime     @default(now())
   /// Links the two halves of a transfer (TRANSFER_OUT and TRANSFER_IN).
   transferId      String?      @db.VarChar(36)
@@ -276,7 +288,7 @@ model KitItem {
 
 /// Articles set aside in a warehouse for a later withdrawal, e.g. for a
 /// rollout. Open reservations lower the available stock; issuing one books
-/// its articles as withdrawals.
+/// its articles as withdrawals, all at once or in parts.
 model Reservation {
   id              Int               @id @default(autoincrement())
   warehouseId     Int
@@ -289,6 +301,8 @@ model Reservation {
   ticket          String?           @db.VarChar(64)
   /// Day the articles are needed.
   dueDate         DateTime?         @db.Date
+  /// When the reminder for `dueDate` went out; reset when the day changes.
+  remindedAt      DateTime?
   comment         String?           @db.Text
   createdById     Int?
   createdBy       User?             @relation("ReservationCreated", fields: [createdById], references: [id], onDelete: SetNull)
@@ -307,7 +321,10 @@ model ReservationItem {
   reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   articleId     Int
   article       Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  /// Pieces planned in total.
   quantity      Int
+  /// Pieces already handed out; the rest is still reserved.
+  issued        Int         @default(0)
 
   @@id([reservationId, articleId])
   @@index([articleId])
@@ -323,6 +340,8 @@ model Stocktake {
   status      StocktakeStatus @default(OPEN)
   /// e.g. "Annual stocktaking 2026" or "shelf 3 only".
   comment     String?         @db.Text
+  /// Counted without showing the stock on record to those who count.
+  blind       Boolean         @default(false)
   createdById Int?
   createdBy   User?           @relation("StocktakeCreated", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime        @default(now())
@@ -405,6 +424,9 @@ enum BookingType {
   INITIAL
   ADJUSTMENT
   REVERSAL
+  /// Something handed out before comes back. Last, so that adding it does not
+  /// rewrite the table.
+  RETURN
 }
 
 enum ReservationStatus {

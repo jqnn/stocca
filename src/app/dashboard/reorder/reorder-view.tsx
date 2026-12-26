@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { z } from "zod";
 import {
+  IconArrowsExchange,
   IconExternalLink,
   IconShoppingCart,
   IconShoppingCartCheck,
@@ -31,22 +32,32 @@ import {
 } from "~/components/table/table";
 import { FormDialog } from "~/components/forms/form-dialog";
 import { NumberField } from "~/components/forms/number-field";
-import { Quantity, StatusPill } from "~/components/inventory/format";
+import {
+  Quantity,
+  ReservedNote,
+  StatusPill,
+} from "~/components/inventory/format";
 import { WarehouseSelect } from "~/components/inventory/warehouse-select";
 import { useActiveWarehouse } from "~/components/inventory/use-active-warehouse";
 import { showInventoryError } from "~/components/inventory/errors";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import { QUANTITY_MAX } from "~/lib/validators/limits";
+import {
+  suggestedFrom,
+  TransferHereDialog,
+} from "~/app/dashboard/reorder/transfer-here-dialog";
 
 type Row = RouterOutputs["stock"]["reorderList"]["rows"][number];
 
 export function ReorderView() {
   const t = useTranslations();
   const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
   const utils = api.useUtils();
   const { warehouses, active, boxQuery, none } = useActiveWarehouse();
   const [chosen, setChosen] = React.useState<number | null>(null);
   const [marking, setMarking] = React.useState<Row | null>(null);
+  const [fetching, setFetching] = React.useState<Row | null>(null);
   const warehouseId = chosen ?? active?.id ?? null;
 
   const list = api.stock.reorderList.useQuery(
@@ -67,16 +78,19 @@ export function ReorderView() {
         old
           ? {
               ...old,
-              rows: old.rows.map((row) =>
-                row.article.id === articleId
-                  ? {
-                      ...row,
-                      orderedAt: null,
-                      orderedQuantity: null,
-                      orderedBy: null,
-                    }
-                  : row,
-              ),
+              rows: old.rows
+                .map((row) =>
+                  row.article.id === articleId
+                    ? {
+                        ...row,
+                        orderedAt: null,
+                        orderedQuantity: null,
+                        orderedBy: null,
+                      }
+                    : row,
+                )
+                // without its order, nothing keeps a stocked article here
+                .filter((row) => row.needed || row.orderedAt !== null),
             }
           : old,
       );
@@ -186,11 +200,17 @@ export function ReorderView() {
                               {row.article.manufacturerNumber}
                             </div>
                           )}
+                          <Spare row={row} onFetch={() => setFetching(row)} />
                         </TableCell>
                         <TableCell className="text-right">
                           <Quantity
                             value={row.quantity}
                             minQuantity={row.minQuantity}
+                            reserved={row.reserved}
+                          />
+                          <ReservedNote
+                            reserved={row.reserved}
+                            className="block"
                           />
                         </TableCell>
                         <TableCell className="text-muted-foreground text-right tabular-nums">
@@ -199,10 +219,14 @@ export function ReorderView() {
                             ` / ${format.number(row.targetQuantity)}`}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Quantity
-                            value={row.suggestion}
-                            unit={row.article.unit}
-                          />
+                          {row.needed ? (
+                            <Quantity
+                              value={row.suggestion}
+                              unit={row.article.unit}
+                            />
+                          ) : (
+                            <Missing />
+                          )}
                         </TableCell>
                         <TableCell
                           className="text-muted-foreground max-w-48 truncate"
@@ -230,7 +254,7 @@ export function ReorderView() {
                         </TableCell>
                         <TableCell>
                           {row.orderedAt ? (
-                            <span
+                            <div
                               title={t("inventory.reorder.orderedBy", {
                                 date: format.dateTime(row.orderedAt, {
                                   dateStyle: "medium",
@@ -248,14 +272,17 @@ export function ReorderView() {
                                     })
                                   : t("inventory.reorder.ordered")}
                               </StatusPill>
-                            </span>
+                              <div className="text-muted-foreground text-xs">
+                                {format.relativeTime(row.orderedAt, now)}
+                              </div>
+                            </div>
                           ) : (
                             <StatusPill tone="warning">
                               {t("inventory.reorder.open")}
                             </StatusPill>
                           )}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="pl-0 text-right">
                           {canOrder &&
                             warehouseId !== null &&
                             (row.orderedAt ? (
@@ -331,6 +358,60 @@ export function ReorderView() {
           )}
         </FormDialog>
       )}
+
+      {fetching && warehouseId && (
+        <TransferHereDialog
+          row={fetching}
+          warehouse={{ id: warehouseId, name: warehouseName }}
+          setOpen={(open) => !open && setFetching(null)}
+          onDone={async () => {
+            void utils.booking.invalidate();
+            await utils.stock.reorderList.invalidate();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * What another warehouse can spare of the article, or all of them on hover:
+ * a button for those who may book there.
+ */
+function Spare({ row, onFetch }: { row: Row; onFetch: () => void }) {
+  const t = useTranslations("inventory.reorder");
+  const [first] = row.transfers;
+  if (!first) return null;
+  const all = row.transfers
+    .map(({ surplus, warehouse }) =>
+      t("spare", { quantity: surplus, warehouse: warehouse.name }),
+    )
+    .join("\n");
+  const source = row.transfers.find((transfer) => transfer.canTransfer);
+  if (!source) {
+    return (
+      <div className="text-muted-foreground truncate text-xs" title={all}>
+        {t("spare", {
+          quantity: first.surplus,
+          warehouse: first.warehouse.name,
+        })}
+      </div>
+    );
+  }
+  return (
+    <Button
+      variant="link"
+      className="flex h-auto max-w-full justify-start gap-1 p-0 text-xs has-[>svg]:px-0"
+      title={all}
+      onClick={onFetch}
+    >
+      <IconArrowsExchange className="size-3.5" aria-hidden="true" />
+      <span className="truncate">
+        {t("fetch", {
+          quantity: suggestedFrom(row, source),
+          warehouse: source.warehouse.name,
+        })}
+      </span>
+    </Button>
   );
 }

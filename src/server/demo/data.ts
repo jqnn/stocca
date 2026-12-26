@@ -5,7 +5,8 @@
  *
  * The bookings are not listed one by one: `plan.ts` generates the
  * withdrawals that lead from `initial` to `final` and adds the receipts,
- * transfers, corrections and reversals listed here.
+ * returns, transfers, corrections, reversals, issued reservations and
+ * stocktakes listed here.
  */
 import type { Role, Unit, WarehouseRole } from "@prisma/client";
 
@@ -153,10 +154,23 @@ export type DemoStock = {
   final: number;
   min?: number;
   location?: DemoText;
-  receipts?: readonly { daysAgo: number; quantity: number }[];
-  /** A pending reorder. */
+  /** Goods receipts; those `ofOrder` were a part of the pending order. */
+  receipts?: readonly {
+    daysAgo: number;
+    quantity: number;
+    ofOrder?: boolean;
+  }[];
+  /** A pending reorder with the quantity that is still to come. */
   ordered?: { quantity: number; daysAgo: number; by: DemoUserKey };
-  /** An inventory correction. */
+  /** Something that was handed back. */
+  returned?: {
+    daysAgo: number;
+    quantity: number;
+    from: DemoText;
+    ticket: string;
+    comment: DemoText;
+  };
+  /** A correction of the stock. */
   adjustment?: { daysAgo: number; delta: number; comment: DemoText };
   /** A withdrawal that was booked by mistake and reversed right away. */
   reversed?: { daysAgo: number; quantity: number; comment: DemoText };
@@ -173,6 +187,8 @@ export type DemoArticle = {
   /** Sample links point to the reserved example.com domain. */
   orderUrl?: string;
   description?: DemoText;
+  /** The devices it is made for. */
+  compatibleWith?: readonly string[];
   active?: boolean;
   labelPrinted?: boolean;
   createdBy: DemoUserKey;
@@ -251,10 +267,12 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
       {
         warehouse: "main",
         initial: 30,
-        final: 6,
+        final: 8,
         min: 10,
         location: ["Shelf A2", "Regal A2"],
-        ordered: { quantity: 20, daysAgo: 2, by: "demo" },
+        // 20 were ordered, 5 have arrived
+        receipts: [{ daysAgo: 1, quantity: 5, ofOrder: true }],
+        ordered: { quantity: 15, daysAgo: 6, by: "demo" },
       },
     ],
   },
@@ -347,9 +365,10 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
         location: ["Shelf C1", "Regal C1"],
       },
       {
+        // more than needed: the main store can have some
         warehouse: "branch",
-        initial: 4,
-        final: 2,
+        initial: 9,
+        final: 7,
         min: 2,
         location: ["Cabinet, middle", "Schrank Mitte"],
       },
@@ -398,14 +417,6 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
         final: 4,
         min: 3,
         location: ["Shelf C2", "Regal C2"],
-        adjustment: {
-          daysAgo: 15,
-          delta: -1,
-          comment: [
-            "Stocktaking: one headset defective",
-            "Inventur: ein Headset defekt",
-          ],
-        },
       },
     ],
   },
@@ -427,6 +438,13 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
         min: 2,
         location: ["Shelf D1", "Regal D1"],
         ordered: { quantity: 3, daysAgo: 1, by: "demo" },
+        returned: {
+          daysAgo: 4,
+          quantity: 1,
+          from: ["Purchasing", "Einkauf"],
+          ticket: "REQ-2091",
+          comment: ["Desk cleared", "Arbeitsplatz aufgelöst"],
+        },
       },
     ],
   },
@@ -442,6 +460,12 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
     description: [
       "For the LaserJet printers on every floor.",
       "Für die LaserJet-Drucker auf allen Etagen.",
+    ],
+    compatibleWith: [
+      "HP LaserJet Pro M304a",
+      "HP LaserJet Pro M404dn",
+      "HP LaserJet Pro M404dw",
+      "HP LaserJet Pro MFP M428fdw",
     ],
     createdBy: "demo",
     stocks: [
@@ -477,6 +501,13 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
     description: [
       "Set of four colours for the colour printer in the branch office.",
       "Vierfarb-Set für den Farbdrucker der Außenstelle.",
+    ],
+    compatibleWith: [
+      "Brother MFC-J5330DW",
+      "Brother MFC-J5730DW",
+      "Brother MFC-J5930DW",
+      "Brother MFC-J6530DW",
+      "Brother MFC-J6930DW",
     ],
     createdBy: "tobias",
     stocks: [
@@ -545,6 +576,11 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
         final: 7,
         min: 3,
         location: ["Shelf F1", "Regal F1"],
+        adjustment: {
+          daysAgo: 8,
+          delta: -1,
+          comment: ["One pack had leaked", "Eine Packung war ausgelaufen"],
+        },
       },
     ],
   },
@@ -556,6 +592,11 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
     manufacturer: "Brother",
     manufacturerNumber: "TZe-231",
     supplier: OFFICE_SUPPLIER,
+    compatibleWith: [
+      "Brother P-touch PT-H105",
+      "Brother P-touch PT-D210",
+      "Brother P-touch PT-D460BT",
+    ],
     labelPrinted: false,
     createdBy: "demo",
     stocks: [
@@ -629,15 +670,32 @@ export const DEMO_TRANSFERS: readonly {
   },
 ];
 
-/** Comments of some withdrawals, picked in turn. */
-export const DEMO_WITHDRAWAL_COMMENTS: readonly DemoText[] = [
-  ["Workstation 2.14", "Arbeitsplatz 2.14"],
-  ["Ticket #4711", "Ticket #4711"],
-  ["New colleague in accounting", "Neue Kollegin in der Buchhaltung"],
-  ["Meeting room B", "Besprechungsraum B"],
-  ["Replaces a defective one", "Ersatz für defektes Gerät"],
-  ["Home office set-up", "Ausstattung Homeoffice"],
+/** What some withdrawals were for, picked in turn. */
+export const DEMO_WITHDRAWAL_NOTES: readonly {
+  comment?: DemoText;
+  recipient?: DemoText;
+  ticket?: string;
+}[] = [
+  { comment: ["Workstation 2.14", "Arbeitsplatz 2.14"] },
+  { recipient: ["Accounting", "Buchhaltung"], ticket: "INC-4711" },
+  {
+    comment: ["New colleague", "Neue Kollegin"],
+    recipient: ["Purchasing", "Einkauf"],
+    ticket: "REQ-2087",
+  },
+  { comment: ["Meeting room B", "Besprechungsraum B"] },
+  {
+    comment: ["Replaces a defective one", "Ersatz für defektes Gerät"],
+    ticket: "INC-4736",
+  },
+  {
+    comment: ["Home office set-up", "Ausstattung Homeoffice"],
+    recipient: ["Sales team", "Vertrieb"],
+  },
 ];
+
+/** Address of the made-up ticket system, on the reserved example domain. */
+export const DEMO_TICKET_URL = "https://example.com/?ticket={ticket}";
 
 export type DemoKit = {
   name: DemoText;
@@ -685,7 +743,9 @@ export type DemoReservation = {
   ticket: string;
   dueInDays: number;
   createdBy: DemoUserKey;
-  items: readonly { article: string; quantity: number }[];
+  /** Who handed out the `issued` pieces, yesterday. */
+  issuedBy?: DemoUserKey;
+  items: readonly { article: string; quantity: number; issued?: number }[];
 };
 
 export const DEMO_RESERVATIONS: readonly DemoReservation[] = [
@@ -704,5 +764,45 @@ export const DEMO_RESERVATIONS: readonly DemoReservation[] = [
       { article: "keyboard", quantity: 2 },
       { article: "headset", quantity: 2 },
     ],
+  },
+  {
+    title: ["Move of meeting room B", "Umzug Besprechungsraum B"],
+    warehouse: "main",
+    recipient: ["Facility management", "Gebäudemanagement"],
+    ticket: "CHG-1057",
+    dueInDays: 1,
+    createdBy: "demo",
+    issuedBy: "lena",
+    items: [
+      { article: "hdmi", quantity: 3, issued: 1 },
+      { article: "displayport", quantity: 2, issued: 2 },
+      { article: "patch", quantity: 6, issued: 2 },
+    ],
+  },
+];
+
+export type DemoStocktake = {
+  warehouse: DemoWarehouseKey;
+  comment: DemoText;
+  daysAgo: number;
+  blind: boolean;
+  /** Who counted, in turn. */
+  countedBy: readonly DemoUserKey[];
+  /** Who started and completed it. */
+  managedBy: DemoUserKey;
+  /** Counted minus stock on record, by article; all others were right. */
+  differences: Readonly<Record<string, number>>;
+};
+
+/** Completed stocktakes of everything a warehouse holds. */
+export const DEMO_STOCKTAKES: readonly DemoStocktake[] = [
+  {
+    warehouse: "main",
+    comment: ["Quarterly stocktaking", "Quartalsinventur"],
+    daysAgo: 15,
+    blind: true,
+    countedBy: ["lena", "demo"],
+    managedBy: "demo",
+    differences: { patch: 2, headset: -1, usbstick: -1 },
   },
 ];

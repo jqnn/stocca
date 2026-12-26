@@ -100,24 +100,104 @@ describe.skipIf(!url)("bookings (database)", () => {
     expect(results.some((result) => result.negative)).toBe(true);
   });
 
-  it("clears the ordered mark on the next receipt", async () => {
-    await db.stock.update({
-      where: { articleId_warehouseId: { articleId, warehouseId: main } },
-      data: { orderedAt: new Date(), orderedQuantity: 5, minQuantity: 50 },
+  describe("pending orders", () => {
+    const key = () => ({
+      articleId_warehouseId: { articleId, warehouseId: main },
     });
+    const orderedAt = new Date("2026-12-01T09:00:00Z");
+    const order = (orderedQuantity: number | null, date = orderedAt) =>
+      db.stock.update({
+        where: key(),
+        data: { orderedAt: date, orderedQuantity, orderedById: userId },
+      });
+    const pending = () =>
+      db.stock.findUniqueOrThrow({
+        where: key(),
+        select: { orderedAt: true, orderedQuantity: true, orderedById: true },
+      });
+    const receive = (
+      quantity: number,
+      type: "RECEIPT" | "RETURN" = "RECEIPT",
+    ) => book(db, { type, articleId, warehouseId: main, quantity, userId });
+    const none = { orderedAt: null, orderedQuantity: null, orderedById: null };
+
+    it("keeps the rest of a partial delivery on order", async () => {
+      await order(5);
+      const first = await receive(1);
+      expect(first.openOrder).toBe(4);
+      expect(await pending()).toEqual({
+        orderedAt,
+        orderedQuantity: 4,
+        orderedById: userId,
+      });
+
+      const rest = await receive(4);
+      expect(rest.openOrder).toBeNull();
+      expect(await pending()).toEqual(none);
+    });
+
+    it("ends an order without a quantity with the first receipt", async () => {
+      await order(null);
+      await receive(1);
+      expect(await pending()).toEqual(none);
+    });
+
+    it("opens the order again when a receipt is reversed", async () => {
+      await order(5);
+      const first = await receive(2);
+      const rest = await receive(3);
+      expect(await pending()).toEqual(none);
+
+      await reverse(db, { id: first.id, userId }, allow);
+      expect(await pending()).toEqual({
+        orderedAt,
+        orderedQuantity: 2,
+        orderedById: userId,
+      });
+      await reverse(db, { id: rest.id, userId }, allow);
+      expect((await pending()).orderedQuantity).toBe(5);
+    });
+
+    it("does not touch a newer order when an old receipt is reversed", async () => {
+      await order(1);
+      const receipt = await receive(1);
+      const later = new Date("2026-12-08T09:00:00Z");
+      await order(9, later);
+      await reverse(db, { id: receipt.id, userId }, allow);
+      expect(await pending()).toMatchObject({
+        orderedAt: later,
+        orderedQuantity: 9,
+      });
+    });
+
+    it("is not changed by returned articles", async () => {
+      await order(5);
+      const result = await receive(3, "RETURN");
+      expect(result).toMatchObject({ quantity: 3, openOrder: null });
+      expect((await pending()).orderedQuantity).toBe(5);
+      await db.stock.update({ where: key(), data: none });
+    });
+  });
+
+  it("books a return with the person who brought it back", async () => {
     const result = await book(db, {
-      type: "RECEIPT",
+      type: "RETURN",
       articleId,
       warehouseId: main,
       quantity: 1,
       userId,
+      recipientName: "Marketing",
+      ticket: "INC-9",
     });
-    expect(result.belowMinimum).toBe(true);
-    const stock = await db.stock.findUniqueOrThrow({
-      where: { articleId_warehouseId: { articleId, warehouseId: main } },
+    const row = await db.booking.findUniqueOrThrow({
+      where: { id: result.id },
     });
-    expect(stock.orderedAt).toBeNull();
-    expect(stock.orderedQuantity).toBeNull();
+    expect(row).toMatchObject({
+      type: "RETURN",
+      quantity: 1,
+      recipientName: "Marketing",
+      ticket: "INC-9",
+    });
   });
 
   it("counts stock with an adjustment of the difference", async () => {

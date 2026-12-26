@@ -25,10 +25,15 @@ import {
   DIRECTORY_SYNC_INTERVAL_MAX_HOURS,
   DIRECTORY_SYNC_INTERVAL_MIN_HOURS,
   RATE_LIMIT_MAX_PER_MINUTE,
+  RECIPIENT_RETENTION_MAX_DAYS,
+  RECIPIENT_RETENTION_MIN_DAYS,
+  RESERVATION_REMINDER_MAX_DAYS,
   settingsSchema,
   WEB_RATE_LIMIT_MIN_PER_MINUTE,
   type Settings,
 } from "~/lib/settings";
+import { TICKET_PLACEHOLDER } from "~/lib/ticket-url";
+import { URL_MAX } from "~/lib/validators/limits";
 import { beautifyRole, showToast } from "~/lib/utils";
 import { useDemo } from "~/context/DemoProvider";
 import { Panel, Section } from "~/app/dashboard/(admin)/overview/section";
@@ -41,6 +46,7 @@ import {
 import { DirectorySyncStatus } from "~/app/dashboard/(admin)/settings/directory-sync-status";
 import { MailSettings } from "~/app/dashboard/(admin)/settings/mail-settings";
 import { AuditRetentionStatus } from "~/app/dashboard/(admin)/settings/audit-retention-status";
+import { RecipientRetentionStatus } from "~/app/dashboard/(admin)/settings/recipient-retention-status";
 import { DatabaseSettings } from "~/app/dashboard/(admin)/settings/database-settings";
 
 export function SettingsForm() {
@@ -122,6 +128,7 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
     onSuccess: async (saved) => {
       form.reset(saved);
       utils.settings.get.setData(undefined, saved);
+      void utils.settings.shared.invalidate();
       await utils.settings.status.invalidate();
       showToast(t("admin.settings.saved"));
     },
@@ -218,6 +225,23 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
               min={0}
               max={REVERSAL_WINDOW_MAX_MINUTES}
             />
+            <TextSetting
+              control={control}
+              name="ticketUrlTemplate"
+              type="url"
+              label={t("admin.settings.articles.ticketUrl")}
+              description={
+                demo
+                  ? t("demo.disabled")
+                  : t("admin.settings.articles.ticketUrlHint", {
+                      placeholder: TICKET_PLACEHOLDER,
+                    })
+              }
+              placeholder={`https://helpdesk.example.com/${TICKET_PLACEHOLDER}`}
+              maxLength={URL_MAX}
+              disabled={demo}
+              className="w-full sm:w-96"
+            />
           </Panel>
         </Section>
 
@@ -311,13 +335,22 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
           title={t("admin.settings.notifications.title")}
           description={t("admin.settings.notifications.description")}
         >
-          <Panel>
+          <Panel className="divide-y">
             <TextSetting
               control={control}
               name="digestTime"
               type="time"
               label={t("admin.settings.notifications.digestTime")}
               description={t("admin.settings.notifications.digestTimeHint")}
+            />
+            <NumberSetting
+              control={control}
+              name="reservationReminderDays"
+              label={t("admin.settings.notifications.reminderDays")}
+              description={t("admin.settings.notifications.reminderDaysHint")}
+              unit={t("admin.settings.notifications.daysBefore")}
+              min={0}
+              max={RESERVATION_REMINDER_MAX_DAYS}
             />
           </Panel>
         </Section>
@@ -362,6 +395,30 @@ function LoadedSettingsForm({ settings }: { settings: Settings }) {
             />
           </Panel>
           <DirectorySyncStatus dirty={isDirty} />
+        </Section>
+
+        <Section
+          title={t("admin.settings.privacy.title")}
+          description={t("admin.settings.privacy.description")}
+        >
+          <Panel>
+            <NumberSetting
+              control={control}
+              name="recipientRetentionDays"
+              label={t("admin.settings.privacy.retention")}
+              description={t("admin.settings.privacy.retentionHint", {
+                min: RECIPIENT_RETENTION_MIN_DAYS,
+              })}
+              unit={t("admin.settings.audit.days")}
+              min={0}
+              max={RECIPIENT_RETENTION_MAX_DAYS}
+            />
+          </Panel>
+          <RecipientRetentionStatus
+            days={values.recipientRetentionDays}
+            savedDays={settings.recipientRetentionDays}
+            dirty={isDirty}
+          />
         </Section>
 
         <Section

@@ -35,6 +35,7 @@ export const auth = cache(async (): Promise<Session | null> => {
   // sign-in that was already in progress
   if (user.active === false) return null;
   return {
+    id: String(session.id),
     user: {
       id: String(user.id),
       userName: user.name,

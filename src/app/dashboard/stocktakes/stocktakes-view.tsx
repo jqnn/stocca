@@ -24,6 +24,7 @@ import {
   TableRow,
 } from "~/components/table/table";
 import { FormDialog, FormSubmitError } from "~/components/forms/form-dialog";
+import { SwitchField } from "~/components/forms/switch-field";
 import { TextField } from "~/components/forms/text-field";
 import { StatusPill } from "~/components/inventory/format";
 import { WarehouseSelect } from "~/components/inventory/warehouse-select";
@@ -237,11 +238,18 @@ export function StocktakesView() {
                 ?.name ?? "",
           })}
           submitLabel={t("inventory.stocktake.start")}
-          schema={z.object({ comment: z.string().trim().max(COMMENT_MAX) })}
-          defaultValues={{ comment: "" }}
+          schema={z.object({
+            comment: z.string().trim().max(COMMENT_MAX),
+            blind: z.boolean(),
+          })}
+          defaultValues={{ comment: "", blind: false }}
           onSubmit={async (values) => {
             const created = await start
-              .mutateAsync({ warehouseId, comment: values.comment || null })
+              .mutateAsync({
+                warehouseId,
+                comment: values.comment || null,
+                blind: values.blind,
+              })
               .catch((error: unknown) => {
                 const message = inventoryErrorMessage(t, error);
                 if (message) throw new FormSubmitError(message);
@@ -251,13 +259,21 @@ export function StocktakesView() {
           }}
         >
           {({ control }) => (
-            <TextField
-              control={control}
-              name="comment"
-              label={t("inventory.stocktake.note")}
-              placeholder={t("inventory.stocktake.notePlaceholder")}
-              maxLength={COMMENT_MAX}
-            />
+            <>
+              <TextField
+                control={control}
+                name="comment"
+                label={t("inventory.stocktake.note")}
+                placeholder={t("inventory.stocktake.notePlaceholder")}
+                maxLength={COMMENT_MAX}
+              />
+              <SwitchField
+                control={control}
+                name="blind"
+                label={t("inventory.stocktake.blind")}
+                description={t("inventory.stocktake.blindHint")}
+              />
+            </>
           )}
         </FormDialog>
       )}

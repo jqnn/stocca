@@ -5,6 +5,7 @@ import {
   buildRequest,
   crossesMinimum,
   deliver,
+  describeEvent,
   eventsOf,
   signature,
   type EventMessage,
@@ -129,6 +130,53 @@ describe("buildRequest", () => {
     expect(body.text).toContain(`*${message.title}*`);
     expect(body.text).toContain("Lager: Zentrale");
     expect(body.text).toContain(`<${message.url}|`);
+  });
+});
+
+describe("describeEvent", () => {
+  const booking = {
+    quantity: 1,
+    stockAfter: 5,
+    comment: null,
+    ticket: null,
+    recipientName: "Marketing",
+    recipientUser: null,
+    user: null,
+    article: { id: 3, code: "IT-00003", name: "Maus", unit: "PIECE" },
+    warehouse: { id: 1, name: "Zentrale" },
+  };
+
+  it("tells who got something from who brought it back", async () => {
+    const db = createMockDb();
+    db.booking.findUnique.mockResolvedValue({
+      ...booking,
+      type: "WITHDRAWAL",
+    } as never);
+    const issued = await describeEvent(db, "booking.created", { id: 1 });
+    expect(issued.facts).toContainEqual(["Empfänger", "Marketing"]);
+
+    db.booking.findUnique.mockResolvedValue({
+      ...booking,
+      type: "RETURN",
+    } as never);
+    const returned = await describeEvent(db, "booking.created", { id: 1 });
+    expect(returned.title).toBe("Rückgabe: 1 Stk. Maus");
+    expect(returned.facts).toContainEqual(["Zurückgegeben von", "Marketing"]);
+  });
+
+  it("names the reserved part of the stock in the daily list", async () => {
+    const article = { code: "IT-00003", name: "Maus", unit: "PIECE" };
+    const digest = await describeEvent(createMockDb(), "stock.daily_digest", {
+      warehouseName: "Zentrale",
+      articles: [
+        { ...article, quantity: 1, reserved: 0, minQuantity: 3, suggestion: 5 },
+        { ...article, quantity: 4, reserved: 2, minQuantity: 3, suggestion: 4 },
+      ],
+    });
+    expect(digest.text?.split("\n\n")).toEqual([
+      "IT-00003 Maus: 1 von mindestens 3 Stk., Vorschlag: 5 bestellen",
+      "IT-00003 Maus: 4 (davon 2 reserviert) von mindestens 3 Stk., Vorschlag: 4 bestellen",
+    ]);
   });
 });
 

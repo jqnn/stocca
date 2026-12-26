@@ -40,6 +40,8 @@
   "authMethod": {
     "title": "Authentifizierungsmethode erstellen",
     "description": "Erstelle eine neue Authentifizierungsmethode.",
+    "editTitle": "Authentifizierungsmethode bearbeiten",
+    "editDescription": "Verbindung zum Verzeichnis ({type}). stocca prüft sie nach dem Speichern.",
     "type": "Typ",
     "typePlaceholder": "Wähle einen Typ",
     "name": "Beschreibung",
@@ -55,6 +57,8 @@
     "userNamePlaceholder": "Domänen-Benutzername",
     "password": "Passwort",
     "passwordPlaceholder": "Domänen-Passwort",
+    "passwordKept": "Unverändert",
+    "passwordKeptHint": "Leer lassen, um das gespeicherte Passwort zu behalten. Für einen anderen Server, Port oder Sicherheitstyp gib es noch einmal ein.",
     "exists": "Eine Authentifizierungsmethode mit dieser Beschreibung existiert bereits."
   },
   "userEmail": {
@@ -62,5 +66,22 @@
     "description": "E-Mail-Adresse von {user}. Leer lassen, um sie zu entfernen.",
     "email": "E-Mail",
     "submit": "Speichern"
+  },
+  "resetPassword": {
+    "title": "Passwort zurücksetzen",
+    "description": "{user} wird überall abgemeldet und meldet sich mit dem neuen Passwort wieder an. API-Schlüssel bleiben gültig.",
+    "password": "Neues Passwort",
+    "submit": "Zurücksetzen"
+  },
+  "changePassword": {
+    "title": "Passwort ändern",
+    "description": "Auf anderen Geräten wirst du abgemeldet.",
+    "current": "Aktuelles Passwort",
+    "new": "Neues Passwort",
+    "repeat": "Neues Passwort wiederholen",
+    "same": "Das ist dein bisheriges Passwort.",
+    "submit": "Passwort ändern",
+    "done": "Passwort geändert",
+    "doneHint": "Auf anderen Geräten bist du jetzt abgemeldet."
   }
 }

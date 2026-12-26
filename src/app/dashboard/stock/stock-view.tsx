@@ -4,10 +4,11 @@ import * as React from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import {
-  IconDownload,
   IconRosetteDiscountCheck,
   IconStack2,
+  IconTableOptions,
 } from "@tabler/icons-react";
+import { WarehouseRole } from "@prisma/client";
 import { api } from "~/trpc/react";
 import { PageHeader } from "~/components/ui/site-header";
 import { Button } from "~/components/ui/button";
@@ -27,11 +28,17 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/table/table";
-import { Quantity, StatusPill } from "~/components/inventory/format";
+import {
+  Quantity,
+  ReservedNote,
+  StatusPill,
+} from "~/components/inventory/format";
+import { MatchedDevice } from "~/components/inventory/matched-device";
 import { SearchInput } from "~/components/inventory/search-input";
 import { CategorySelect } from "~/components/inventory/category-select";
 import { WarehouseSelect } from "~/components/inventory/warehouse-select";
 import { useDebounced } from "~/hooks/use-debounced";
+import { ExportMenu } from "~/app/dashboard/stock/export-menu";
 
 type Filter = "all" | "belowMinimum" | "negative";
 
@@ -57,13 +64,6 @@ export function StockView() {
   });
   const rows = list.data?.pages.flatMap((page) => page.rows) ?? [];
 
-  const exportUrl = `/api/export/stock?${new URLSearchParams({
-    ...(warehouseId && { warehouseId: String(warehouseId) }),
-    ...(categoryId && { categoryId: String(categoryId) }),
-    ...(query && { search: query }),
-    filter,
-  }).toString()}`;
-
   // while loading, the columns come from the warehouse filter
   const columns =
     list.data?.pages[0]?.warehouses ??
@@ -71,6 +71,9 @@ export function StockView() {
       (warehouse) => warehouseId === null || warehouse.id === warehouseId,
     );
   const showTotal = columns.length > 1;
+  const manages = warehouses.data?.some(
+    (warehouse) => warehouse.role === WarehouseRole.MANAGER,
+  );
 
   const head = (
     <TableRow className="hover:bg-transparent">
@@ -103,12 +106,26 @@ export function StockView() {
         title={t("common.sidebar.stock")}
         description={t("inventory.stock.description")}
         actions={
-          <Button variant="outline" asChild>
-            <a href={exportUrl} download>
-              <IconDownload aria-hidden="true" />
-              {t("inventory.stock.export")}
-            </a>
-          </Button>
+          <>
+            {manages && (
+              <Button variant="outline" asChild>
+                <Link
+                  href={`/dashboard/stock/limits${warehouseId ? `?warehouse=${warehouseId}` : ""}`}
+                >
+                  <IconTableOptions aria-hidden="true" />
+                  {t("inventory.limits.open")}
+                </Link>
+              </Button>
+            )}
+            <ExportMenu
+              scope={{
+                ...(warehouseId && { warehouseId: String(warehouseId) }),
+                ...(categoryId && { categoryId: String(categoryId) }),
+                ...(query && { search: query }),
+              }}
+              filter={filter}
+            />
+          </>
         }
       />
 
@@ -231,6 +248,7 @@ export function StockView() {
                             </StatusPill>
                           </span>
                         )}
+                        <MatchedDevice article={row} search={query} />
                       </TableCell>
                       <TableCell
                         className="text-muted-foreground max-w-48 truncate"
@@ -249,6 +267,7 @@ export function StockView() {
                             <Quantity
                               value={cell?.quantity ?? 0}
                               minQuantity={cell?.minQuantity ?? 0}
+                              reserved={cell?.reserved}
                             />
                             {cell?.minQuantity ? (
                               <span className="text-muted-foreground text-xs tabular-nums">
@@ -256,6 +275,10 @@ export function StockView() {
                                 / {format.number(cell.minQuantity)}
                               </span>
                             ) : null}
+                            <ReservedNote
+                              reserved={cell?.reserved}
+                              className="block"
+                            />
                           </TableCell>
                         );
                       })}

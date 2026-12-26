@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "~/server/db";
 import { getSettings } from "~/server/settings";
 import { renderLabels, type LabelItem } from "~/server/labels";
+import { pdfResponse } from "~/server/pdf";
 import { badRequest, getRouteUser, unauthorized } from "~/server/route-auth";
 import { isCode128Encodable } from "~/lib/code128";
 import { id, labelFormat } from "~/lib/validators";
@@ -79,11 +80,5 @@ export async function GET(request: Request) {
   }
 
   const pdf = await renderLabels(items, settings, format, { start, border });
-  return new Response(Buffer.from(pdf), {
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": 'inline; filename="stocca-labels.pdf"',
-      "Cache-Control": "no-store",
-    },
-  });
+  return pdfResponse(pdf, "stocca-labels.pdf");
 }

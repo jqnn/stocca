@@ -1,8 +1,10 @@
 "use client";
 
+import * as React from "react";
 import {
   IconMail,
   IconDeviceDesktop,
+  IconKey,
   IconLogout,
   IconMoon,
   IconSelector,
@@ -36,6 +38,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { UserAvatar } from "~/components/user-avatar";
 import { showInventoryError } from "~/components/inventory/errors";
+import { ChangePasswordDialog } from "~/components/navigation/sidebar/change-password-dialog";
 import { api } from "~/trpc/react";
 
 export function SidebarUser({ session }: { session: Session | null }) {
@@ -44,6 +47,7 @@ export function SidebarUser({ session }: { session: Session | null }) {
   const t = useTranslations();
   const utils = api.useUtils();
   const profile = api.profile.get.useQuery();
+  const [changingPassword, setChangingPassword] = React.useState(false);
   const setDigest = api.profile.setLowStockDigest.useMutation({
     onMutate: ({ enabled }) =>
       utils.profile.get.setData(undefined, (old) =>
@@ -139,6 +143,13 @@ export function SidebarUser({ session }: { session: Session | null }) {
                 )}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
+            {/* directory users change it in LDAP/AD */}
+            {profile.data?.localAccount && (
+              <DropdownMenuItem onSelect={() => setChangingPassword(true)}>
+                <IconKey aria-hidden="true" />
+                {t("components.userMenu.changePassword")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link href={"/logout"}>
@@ -148,6 +159,12 @@ export function SidebarUser({ session }: { session: Session | null }) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {changingPassword && (
+          <ChangePasswordDialog
+            userName={userName}
+            setOpen={setChangingPassword}
+          />
+        )}
       </SidebarMenuItem>
     </SidebarMenu>
   );

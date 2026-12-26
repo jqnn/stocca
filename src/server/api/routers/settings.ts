@@ -1,12 +1,22 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { adminProcedure, createTRPCRouter } from "~/server/api/trpc";
-import { DEMO_LOCKED_SETTING_KEYS, settingsSchema } from "~/lib/settings";
+import {
+  adminProcedure,
+  createTRPCRouter,
+  protectedProcedure,
+} from "~/server/api/trpc";
+import {
+  DEMO_LOCKED_SETTING_KEYS,
+  RECIPIENT_RETENTION_MAX_DAYS,
+  RECIPIENT_RETENTION_MIN_DAYS,
+  settingsSchema,
+} from "~/lib/settings";
 import { id } from "~/lib/validators";
 import { actorOf, audit } from "~/server/audit";
 import {
   getLastAuditPrune,
   getLastDirectorySync,
+  getLastRecipientCleanup,
   getSettings,
   updateSettings,
 } from "~/server/settings";
@@ -16,12 +26,22 @@ import {
   runDirectorySync,
 } from "~/server/directory-sync";
 import { pruneAuditLog } from "~/server/maintenance";
+import {
+  anonymizeRecipients,
+  countExpiredRecipients,
+} from "~/server/recipient-retention";
 import { invalidateRateLimits } from "~/server/rate-limit";
 import { isDemoMode } from "~/server/demo/config";
 import { demoRestrictedError } from "~/server/demo/guard";
 
 export const settingsRouter = createTRPCRouter({
   get: adminProcedure.query(({ ctx }) => getSettings(ctx.db)),
+
+  /** The settings that change what every user sees. */
+  shared: protectedProcedure.query(async ({ ctx }) => {
+    const { ticketUrlTemplate } = await getSettings(ctx.db);
+    return { ticketUrlTemplate };
+  }),
 
   update: adminProcedure
     .input(settingsSchema)
@@ -47,11 +67,18 @@ export const settingsRouter = createTRPCRouter({
       return settings;
     }),
 
-  /** State of the directory sync and the audit log cleanup. */
+  /** State of the directory sync and the cleanup jobs. */
   status: adminProcedure.query(async ({ ctx }) => {
-    const [lastSync, lastPrune, directories, oldestAudit] = await Promise.all([
+    const [
+      lastSync,
+      lastPrune,
+      lastRecipientCleanup,
+      directories,
+      oldestAudit,
+    ] = await Promise.all([
       getLastDirectorySync(ctx.db),
       getLastAuditPrune(ctx.db),
+      getLastRecipientCleanup(ctx.db),
       ctx.db.authMethod.count({ where: { type: { in: ["LDAP", "AD"] } } }),
       ctx.db.auditLog.findFirst({
         orderBy: { id: "asc" },
@@ -64,6 +91,7 @@ export const settingsRouter = createTRPCRouter({
       syncProgress: getDirectorySyncProgress(),
       lastSync,
       lastPrune,
+      lastRecipientCleanup,
       oldestAuditEntry: oldestAudit?.createdAt ?? null,
     };
   }),
@@ -92,5 +120,27 @@ export const settingsRouter = createTRPCRouter({
     return {
       deleted: await pruneAuditLog(ctx.db, settings.auditRetentionDays),
     };
+  }),
+
+  /** What a retention of `days` would remove now, to see it before saving. */
+  expiredRecipients: adminProcedure
+    .input(
+      z.object({
+        days: z
+          .number()
+          .int()
+          .min(RECIPIENT_RETENTION_MIN_DAYS)
+          .max(RECIPIENT_RETENTION_MAX_DAYS),
+      }),
+    )
+    .query(({ ctx, input }) => countExpiredRecipients(ctx.db, input)),
+
+  /** Applies the recipient retention now instead of waiting for the job. */
+  anonymizeRecipients: adminProcedure.mutation(async ({ ctx }) => {
+    const { recipientRetentionDays } = await getSettings(ctx.db);
+    return anonymizeRecipients(ctx.db, {
+      days: recipientRetentionDays,
+      actor: actorOf(ctx),
+    });
   }),
 });

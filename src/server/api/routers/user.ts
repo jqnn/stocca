@@ -7,9 +7,12 @@ import {
   publicUserSelect,
 } from "~/server/api/trpc";
 import { hashPassword } from "~/server/auth/password";
+import { resetFailedLoginsOf } from "~/server/auth/rate-limit";
+import { replacePassword } from "~/server/auth/replace-password";
 import {
   createUserInput,
   idInput,
+  resetPasswordInput,
   searchUsersInput,
   setUserActiveInput,
   updateUserEmailInput,
@@ -205,6 +208,46 @@ export const userRouter = createTRPCRouter({
         });
       }
       return user;
+    }),
+
+  /**
+   * Gives a local user a new password, e.g. because they forgot theirs. Ends
+   * their sessions and lifts the lock after too many failed sign-ins.
+   */
+  resetPassword: adminProcedure
+    .input(resetPasswordInput)
+    .mutation(async ({ ctx, input }) => {
+      if (input.id === ctx.user.id) {
+        // needs the current one, see `profile.changePassword`
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Change your own password in the user menu.",
+        });
+      }
+      await assertNotProtectedDemoUser(ctx.db, input.id);
+      const user = await ctx.db.user.findUnique({
+        where: { id: input.id },
+        select: { userName: true, authMethod: { select: { type: true } } },
+      });
+      if (!user) throw new TRPCError({ code: "NOT_FOUND" });
+      if (user.authMethod.type !== "LOCAL") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "The passwords of directory users are kept in LDAP/AD.",
+        });
+      }
+
+      await replacePassword(ctx.db, {
+        userId: input.id,
+        password: input.password,
+      });
+      resetFailedLoginsOf(user.userName);
+      await audit(ctx.db, {
+        action: "USER_PASSWORD_RESET",
+        actor: actorOf(ctx),
+        target: { id: input.id, name: user.userName },
+      });
+      return { id: input.id };
     }),
 
   /** Sets or removes a local user's email address. */
