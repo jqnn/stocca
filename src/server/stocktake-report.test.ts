@@ -12,7 +12,11 @@ import { pdfTexts } from "~/test/pdf";
 
 const i18n = {
   t: createTranslator({ locale: "de-DE", messages }) as unknown as Translator,
-  format: createFormatter({ locale: "de-DE" }),
+  // like `getFormatter()` on the server
+  format: createFormatter({
+    locale: "de-DE",
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  }),
 };
 
 /** Reports show the local time of the server, whatever zone it is in. */
