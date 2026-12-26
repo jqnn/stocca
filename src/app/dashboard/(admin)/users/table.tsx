@@ -2,13 +2,19 @@
 
 import * as React from "react";
 import { type ColumnDef } from "@tanstack/react-table";
-import { IconEdit, IconUserCheck, IconUserOff } from "@tabler/icons-react";
+import {
+  IconEdit,
+  IconKey,
+  IconUserCheck,
+  IconUserOff,
+} from "@tabler/icons-react";
 
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Role } from "@prisma/client";
 import { DataTable } from "~/components/table/data-table";
 import CreateUserDialog from "~/app/dashboard/(admin)/users/(dialogs)/create-user";
 import EditUserEmailDialog from "~/app/dashboard/(admin)/users/(dialogs)/edit-user-email";
+import ResetPasswordDialog from "~/app/dashboard/(admin)/users/(dialogs)/reset-password";
 import { ConfirmDeleteDialog } from "~/components/dialogs/delete-dialog";
 import { textColumn, dataColumn } from "~/components/table/table";
 import { Button } from "~/components/ui/button";
@@ -29,14 +35,14 @@ type UserRow = RouterOutputs["user"]["findAll"][number];
 export default function UsersTable({
   currentUserId,
   protectedUserNames,
-  emailLockedUserNames,
+  lockedUserNames,
 }: {
   /** The signed-in admin, who cannot deactivate their own account. */
   currentUserId: number;
   /** Accounts whose role cannot be changed and that cannot be deactivated. */
   protectedUserNames: string[];
-  /** Accounts whose email address cannot be changed (the demo accounts). */
-  emailLockedUserNames: string[];
+  /** Accounts whose email and password cannot be changed (demo accounts). */
+  lockedUserNames: string[];
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -44,6 +50,7 @@ export default function UsersTable({
   const [createOpen, setCreateOpen] = React.useState<boolean>(false);
   const [deactivateId, setDeactivateId] = React.useState<number | null>(null);
   const [editId, setEditId] = React.useState<number | null>(null);
+  const [passwordId, setPasswordId] = React.useState<number | null>(null);
 
   const users = api.user.findAll.useQuery();
 
@@ -171,9 +178,15 @@ export default function UsersTable({
           {user.active ? t("user.status.active") : t("user.status.inactive")}
         </span>
       )),
-      textColumn("createdAt", t("common.createdAt"), (value) =>
-        format.dateTime(value, { dateStyle: "medium", timeStyle: "short" }),
-      ),
+      // breaks into two lines where the table is short of space
+      dataColumn(t("common.createdAt"), (user) => (
+        <span className="whitespace-normal">
+          {format.dateTime(user.createdAt, {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </span>
+      )),
       {
         accessorKey: "actions",
         header: () => (
@@ -183,25 +196,42 @@ export default function UsersTable({
           const user = row.original;
           const isProtected = protectedUserNames.includes(user.userName);
           const isSelf = user.id === currentUserId;
+          const isLocked = lockedUserNames.includes(user.userName);
           const editLabel = t("user.editEmail");
+          const passwordLabel = t("user.resetPassword.action");
           const toggleLabel = user.active
             ? t("user.deactivate.action")
             : t("user.activate.action");
           return (
             <div className="flex flex-row justify-end gap-1">
-              {/* directory users get their address from LDAP/AD */}
+              {/* directory users have address and password in LDAP/AD */}
               {user.authMethod.type === "LOCAL" && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={editLabel}
-                  title={editLabel}
-                  disabled={emailLockedUserNames.includes(user.userName)}
-                  onClick={() => setEditId(user.id)}
-                >
-                  <IconEdit aria-hidden="true" />
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={editLabel}
+                    title={editLabel}
+                    disabled={isLocked}
+                    onClick={() => setEditId(user.id)}
+                  >
+                    <IconEdit aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={passwordLabel}
+                    title={
+                      isSelf ? t("user.resetPassword.self") : passwordLabel
+                    }
+                    disabled={isLocked || isSelf}
+                    onClick={() => setPasswordId(user.id)}
+                  >
+                    <IconKey aria-hidden="true" />
+                  </Button>
+                </>
               )}
               <Button
                 type="button"
@@ -236,11 +266,12 @@ export default function UsersTable({
       activate,
       currentUserId,
       protectedUserNames,
-      emailLockedUserNames,
+      lockedUserNames,
     ],
   );
 
   const editUser = users.data?.find((user) => user.id === editId);
+  const passwordUser = users.data?.find((user) => user.id === passwordId);
 
   return (
     <DataTable
@@ -253,7 +284,7 @@ export default function UsersTable({
         { shape: "button", width: "w-40" },
         { shape: "pill", width: "w-16" },
         { width: "w-28" },
-        { shape: "icon", width: "w-19", align: "right" },
+        { shape: "icon", width: "w-29", align: "right" },
       ]}
       columns={columns}
       title={t("common.sidebar.users")}
@@ -283,6 +314,15 @@ export default function UsersTable({
                 user.id === editUser.id ? { ...user, email } : user,
               ),
             );
+          }}
+        />
+      )}
+
+      {passwordUser && (
+        <ResetPasswordDialog
+          user={passwordUser}
+          setOpen={(value) => {
+            if (!value) setPasswordId(null);
           }}
         />
       )}

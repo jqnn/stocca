@@ -38,6 +38,7 @@ const articleFormSchema = z.object({
   manufacturer: optionalText,
   manufacturerNumber: optionalText,
   supplier: optionalText,
+  compatibleWith: z.string().trim().max(DESCRIPTION_MAX),
   orderUrl: z
     .string()
     .trim()
@@ -88,6 +89,7 @@ export function ArticleFormDialog({
     manufacturer: article?.manufacturer ?? "",
     manufacturerNumber: article?.manufacturerNumber ?? "",
     supplier: article?.supplier ?? "",
+    compatibleWith: article?.compatibleWith ?? "",
     orderUrl: article?.orderUrl ?? "",
     image: article?.image ?? null,
     code: initialCode ?? "",
@@ -125,6 +127,7 @@ export function ArticleFormDialog({
           manufacturer: values.manufacturer,
           manufacturerNumber: values.manufacturerNumber,
           supplier: values.supplier,
+          compatibleWith: values.compatibleWith,
           orderUrl: values.orderUrl,
           image: values.image,
         };
@@ -158,7 +161,7 @@ export function ArticleFormDialog({
     >
       {({ control, watch, setValue }) => (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <TextField
                 control={control}
@@ -233,6 +236,16 @@ export function ArticleFormDialog({
             <div className="sm:col-span-2">
               <TextareaField
                 control={control}
+                name="compatibleWith"
+                label={t("inventory.articles.compatibleWith")}
+                placeholder={t("inventory.articles.compatibleWithPlaceholder")}
+                description={t("inventory.articles.compatibleWithHint")}
+                maxLength={DESCRIPTION_MAX}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <TextareaField
+                control={control}
                 name="description"
                 label={t("inventory.articles.description")}
                 maxLength={DESCRIPTION_MAX}
@@ -254,7 +267,7 @@ export function ArticleFormDialog({
           )}
 
           {!editing && (
-            <fieldset className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+            <fieldset className="grid items-start gap-4 rounded-lg border p-4 sm:grid-cols-2">
               <legend className="px-1 text-sm font-medium">
                 {t("inventory.articles.initialStock")}
               </legend>

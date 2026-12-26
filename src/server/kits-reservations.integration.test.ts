@@ -4,7 +4,7 @@
  */
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { book } from "~/server/bookings";
+import { book, reverse } from "~/server/bookings";
 import { bookKit, kitCode, kitsAvailable } from "~/server/kits";
 import { fulfillReservation, loadReserved } from "~/server/reservations";
 import { loadReorderList } from "~/server/stock-queries";
@@ -106,6 +106,29 @@ describe.skipIf(!url)("kits and reservations (database)", () => {
     expect(rows.every((row) => row.ticket === "REQ-7")).toBe(true);
   });
 
+  it("takes a kit back from the person who had it", async () => {
+    const results = await bookKit(db, {
+      kitId,
+      warehouseId,
+      type: "RETURN",
+      quantity: 1,
+      userId,
+      recipientName: "New colleague",
+    });
+    expect(results.map((result) => result.quantity)).toEqual([1, 2]);
+    expect(await stockOf(mouse)).toBe(9);
+    const row = await db.booking.findUniqueOrThrow({
+      where: { id: results[0]!.id },
+    });
+    expect(row).toMatchObject({
+      type: "RETURN",
+      recipientName: "New colleague",
+    });
+    // back to where the following tests expect the stock
+    await reverse(db, { id: results[0]!.id, userId }, async () => undefined);
+    await reverse(db, { id: results[1]!.id, userId }, async () => undefined);
+  });
+
   it("refuses empty kits", async () => {
     const empty = await db.kit.create({
       data: { code: `${suffix}-empty`, name: "Empty" },
@@ -148,7 +171,7 @@ describe.skipIf(!url)("kits and reservations (database)", () => {
     const row = reorder.find((entry) => entry.article.id === mouse);
     expect(row).toMatchObject({ reserved: 4, suggestion: 8 });
 
-    const bookings = await fulfillReservation(db, {
+    const { bookings } = await fulfillReservation(db, {
       id: reservation.id,
       comment: null,
       userId,

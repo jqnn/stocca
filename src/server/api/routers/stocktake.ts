@@ -19,18 +19,23 @@ import { actorOf, audit } from "~/server/audit";
 import {
   completeStocktake,
   countArticle,
+  loadCounts,
   openStocktake,
   startStocktake,
 } from "~/server/stocktake";
 import { emitBookingEvents, emitEvent } from "~/server/webhooks";
 
-const articleSelect = {
-  id: true,
-  code: true,
-  name: true,
-  unit: true,
-  active: true,
-} as const;
+/** Whether `role` must count without seeing the stock of the system. */
+function countsBlind(
+  stocktake: { blind: boolean; status: StocktakeStatus },
+  role: WarehouseRole,
+) {
+  return (
+    stocktake.blind &&
+    stocktake.status === StocktakeStatus.OPEN &&
+    role !== WarehouseRole.MANAGER
+  );
+}
 
 /** Audit target of a stocktake: its warehouse. */
 async function warehouseTarget(
@@ -106,7 +111,8 @@ export const stocktakeRouter = createTRPCRouter({
 
   /**
    * The stocktake with its counts, the current stock of each counted
-   * article and the articles with stock that are not counted yet.
+   * article and the articles with stock that are not counted yet. Staff
+   * counting blind get null for everything the system knows.
    */
   get: protectedProcedure.input(idInput).query(async ({ ctx, input }) => {
     const stocktake = await loadStocktake(ctx, input.id);
@@ -115,52 +121,21 @@ export const stocktakeRouter = createTRPCRouter({
       stocktake.warehouseId,
       WarehouseRole.READER,
     );
-    const items = await ctx.db.stocktakeItem.findMany({
-      where: { stocktakeId: stocktake.id },
-      orderBy: { updatedAt: "desc" },
-      select: {
-        counted: true,
-        stockAtCount: true,
-        updatedAt: true,
-        countedBy: { select: publicUserSelect },
-        article: { select: articleSelect },
-      },
-    });
-    const countedIds = new Set(items.map((item) => item.article.id));
-    const stocks = await ctx.db.stock.findMany({
-      where: { warehouseId: stocktake.warehouseId },
-      select: {
-        articleId: true,
-        quantity: true,
-        location: true,
-        article: { select: articleSelect },
-      },
-    });
-    const stockOf = new Map(stocks.map((stock) => [stock.articleId, stock]));
-    const uncounted =
-      stocktake.status === StocktakeStatus.OPEN
-        ? stocks
-            .filter(
-              (stock) =>
-                stock.quantity !== 0 && !countedIds.has(stock.articleId),
-            )
-            .map((stock) => ({
-              article: stock.article,
-              quantity: stock.quantity,
-              location: stock.location,
-            }))
-            .sort((a, b) => a.article.name.localeCompare(b.article.name))
-        : [];
+    const { items, uncounted } = await loadCounts(ctx.db, stocktake);
+    const hidden = countsBlind(stocktake, role);
     return {
       ...stocktake,
       role,
       items: items.map((item) => ({
         ...item,
-        location: stockOf.get(item.article.id)?.location ?? null,
-        currentStock: stockOf.get(item.article.id)?.quantity ?? 0,
-        difference: item.counted - item.stockAtCount,
+        stockAtCount: hidden ? null : item.stockAtCount,
+        currentStock: hidden ? null : item.currentStock,
+        difference: hidden ? null : item.difference,
       })),
-      uncounted,
+      uncounted: uncounted.map((row) => ({
+        ...row,
+        quantity: hidden ? null : row.quantity,
+      })),
     };
   }),
 
@@ -178,7 +153,7 @@ export const stocktakeRouter = createTRPCRouter({
         actor: actorOf(ctx),
         target: await warehouseTarget(ctx, input.warehouseId),
         warehouse: { id: input.warehouseId },
-        details: { stocktakeId: stocktake.id },
+        details: { stocktakeId: stocktake.id, blind: input.blind },
       });
       return stocktake;
     }),
@@ -188,12 +163,19 @@ export const stocktakeRouter = createTRPCRouter({
     .input(countInput)
     .mutation(async ({ ctx, input }) => {
       const stocktake = await openStocktake(ctx.db, input.stocktakeId);
-      await assertWarehouseRole(
+      const role = await assertWarehouseRole(
         ctx,
         stocktake.warehouseId,
         WarehouseRole.STAFF,
       );
-      return countArticle(ctx.db, { ...input, userId: ctx.user.id });
+      const saved = await countArticle(ctx.db, {
+        ...input,
+        userId: ctx.user.id,
+      });
+      return {
+        ...saved,
+        stockAtCount: countsBlind(stocktake, role) ? null : saved.stockAtCount,
+      };
     }),
 
   /** Removes a count, e.g. a wrongly scanned article (staff). */

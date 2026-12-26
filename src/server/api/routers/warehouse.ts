@@ -21,6 +21,8 @@ import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
 import { getSettings } from "~/server/settings";
 import { withConflict } from "~/server/api/prisma-errors";
 import { actorOf, audit } from "~/server/audit";
+import { loadReserved } from "~/server/reservations";
+import { belowOnHand, belowThroughReservations } from "~/server/stock-queries";
 
 const listInput = z
   .object({ includeArchived: z.boolean().default(false) })
@@ -29,7 +31,9 @@ const listInput = z
 export const warehouseRouter = createTRPCRouter({
   /** Every warehouse with the caller's role; archived ones on request. */
   list: protectedProcedure.input(listInput).query(async ({ ctx, input }) => {
-    const [warehouses, roles, below] = await Promise.all([
+    const reserved = await loadReserved(ctx.db);
+    const activeArticle = { article: { active: true } };
+    const [warehouses, roles, below, belowReserved] = await Promise.all([
       ctx.db.warehouse.findMany({
         where: input.includeArchived ? {} : { archived: false },
         orderBy: { name: "asc" },
@@ -46,17 +50,20 @@ export const warehouseRouter = createTRPCRouter({
       getWarehouseRoles(ctx),
       ctx.db.stock.groupBy({
         by: ["warehouseId"],
-        where: {
-          minQuantity: { gt: 0 },
-          quantity: { lt: ctx.db.stock.fields.minQuantity },
-          article: { active: true },
-        },
+        where: { ...belowOnHand(ctx.db), ...activeArticle },
         _count: { _all: true },
       }),
+      belowThroughReservations(ctx.db, reserved, activeArticle),
     ]);
     const belowByWarehouse = new Map(
       below.map((row) => [row.warehouseId, row._count._all]),
     );
+    for (const { warehouseId } of belowReserved) {
+      belowByWarehouse.set(
+        warehouseId,
+        (belowByWarehouse.get(warehouseId) ?? 0) + 1,
+      );
+    }
     return warehouses.map(({ _count, ...warehouse }) => ({
       ...warehouse,
       role: roleIn(roles, warehouse.id),

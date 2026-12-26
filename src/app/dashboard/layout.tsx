@@ -51,6 +51,7 @@ export default async function DashboardLayout({
     // React has taken over the page, which would then not match its HTML.
     api.profile.get.prefetch(),
     api.user.getRole.prefetch(),
+    api.settings.shared.prefetch(),
   ]);
 
   return (

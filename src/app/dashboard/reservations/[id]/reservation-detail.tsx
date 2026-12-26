@@ -3,10 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { toast } from "sonner";
 import {
   IconAlertTriangle,
   IconCalendarEvent,
+  IconCheck,
   IconEdit,
   IconPackageExport,
   IconPackages,
@@ -41,9 +41,14 @@ import { Quantity } from "~/components/inventory/format";
 import { ConfirmDialog } from "~/components/inventory/confirm-dialog";
 import { JournalList } from "~/components/inventory/journal-list";
 import { ArticlePicker } from "~/components/inventory/article-picker";
+import { TicketNumber } from "~/components/inventory/ticket-number";
 import { showInventoryError } from "~/components/inventory/errors";
 import { QUANTITY_MAX } from "~/lib/validators/limits";
 import { QuantityInput } from "~/app/dashboard/kits/[id]/kit-detail";
+import {
+  IssueDialog,
+  remainingOf,
+} from "~/app/dashboard/reservations/[id]/issue-dialog";
 import {
   isOverdue,
   recipientLabel,
@@ -106,12 +111,10 @@ function LoadedReservation({
     },
     onSettled: () => reload(),
   });
-  const fulfill = api.reservation.fulfill.useMutation();
   const cancel = api.reservation.cancel.useMutation();
   const [editOpen, setEditOpen] = React.useState(false);
   const [fulfillOpen, setFulfillOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
-  const [comment, setComment] = React.useState("");
 
   const reload = React.useCallback(() => {
     void utils.reservation.get.invalidate({ id });
@@ -124,7 +127,14 @@ function LoadedReservation({
     setItem.isPending && setItem.variables.quantity === 0
       ? setItem.variables.articleId
       : null;
-  const short = data.items.filter((item) => item.available < item.quantity);
+  const isShort = (item: (typeof data.items)[number]) =>
+    remainingOf(item) > 0 && item.available < remainingOf(item);
+  const short = data.items.filter(isShort);
+  const remaining = data.items.reduce(
+    (sum, item) => sum + remainingOf(item),
+    0,
+  );
+  const started = data.items.some((item) => item.issued > 0);
   const recipient = recipientLabel(data);
   const overdue = data.status === "OPEN" && isOverdue(data.dueDate);
 
@@ -147,11 +157,8 @@ function LoadedReservation({
           data.canEdit && (
             <>
               <Button
-                onClick={() => {
-                  setComment("");
-                  setFulfillOpen(true);
-                }}
-                disabled={data.items.length === 0}
+                onClick={() => setFulfillOpen(true)}
+                disabled={remaining === 0}
               >
                 <IconPackageExport aria-hidden="true" />
                 {t("inventory.reservations.fulfill")}
@@ -161,8 +168,16 @@ function LoadedReservation({
                 {t("common.edit")}
               </Button>
               <Button variant="ghost" onClick={() => setCancelOpen(true)}>
-                <IconX aria-hidden="true" />
-                {t("inventory.reservations.cancel")}
+                {started ? (
+                  <IconCheck aria-hidden="true" />
+                ) : (
+                  <IconX aria-hidden="true" />
+                )}
+                {t(
+                  started
+                    ? "inventory.reservations.close"
+                    : "inventory.reservations.cancel",
+                )}
               </Button>
             </>
           )
@@ -187,7 +202,7 @@ function LoadedReservation({
               className="text-muted-foreground size-4"
               aria-hidden="true"
             />
-            {data.ticket}
+            <TicketNumber ticket={data.ticket} />
           </span>
         )}
         {data.dueDate && (
@@ -259,6 +274,11 @@ function LoadedReservation({
                   <TableHead className="text-right">
                     {t("inventory.reservations.reserved")}
                   </TableHead>
+                  {started && (
+                    <TableHead className="text-right">
+                      {t("inventory.reservations.issued")}
+                    </TableHead>
+                  )}
                   {data.status === "OPEN" && (
                     <>
                       <TableHead className="text-right">
@@ -299,6 +319,7 @@ function LoadedReservation({
                       {data.canEdit ? (
                         <QuantityInput
                           value={item.quantity}
+                          min={Math.max(item.issued, 1)}
                           label={t("inventory.reservations.reserved")}
                           onCommit={(quantity) =>
                             saveItem(item.article.id, quantity)
@@ -311,6 +332,11 @@ function LoadedReservation({
                         />
                       )}
                     </TableCell>
+                    {started && (
+                      <TableCell className="text-right tabular-nums">
+                        {format.number(item.issued)}
+                      </TableCell>
+                    )}
                     {data.status === "OPEN" && (
                       <>
                         <TableCell className="text-right tabular-nums">
@@ -318,7 +344,7 @@ function LoadedReservation({
                         </TableCell>
                         <TableCell
                           className={
-                            item.available < item.quantity
+                            isShort(item)
                               ? "text-destructive text-right font-medium tabular-nums"
                               : "text-right tabular-nums"
                           }
@@ -328,7 +354,7 @@ function LoadedReservation({
                       </>
                     )}
                     <TableCell className="text-right">
-                      {data.canEdit && (
+                      {data.canEdit && item.issued === 0 && (
                         <Button
                           variant="ghost"
                           size="icon"
@@ -349,12 +375,16 @@ function LoadedReservation({
         )}
       </section>
 
-      {data.status === "FULFILLED" && (
+      {data.hasBookings && (
         <section className="mt-8 flex flex-col gap-3" aria-labelledby="booked">
           <h2 id="booked" className="font-display text-lg font-semibold">
             {t("inventory.reservations.booked")}
           </h2>
-          <JournalList filter={{ reservationId: id }} showWarehouse={false} />
+          <JournalList
+            filter={{ reservationId: id }}
+            showWarehouse={false}
+            onChanged={reload}
+          />
         </section>
       )}
 
@@ -368,53 +398,37 @@ function LoadedReservation({
         />
       )}
       {fulfillOpen && (
-        <ConfirmDialog
-          open
+        <IssueDialog
+          reservation={data}
           setOpen={setFulfillOpen}
-          title={t("inventory.reservations.fulfillTitle")}
-          description={t("inventory.reservations.fulfillDescription", {
-            count: data.items.length,
-            recipient: recipient ?? "–",
-          })}
-          confirmLabel={t("inventory.reservations.fulfill")}
-          onConfirm={async () => {
-            const result = await fulfill.mutateAsync({
-              id,
-              comment: comment.trim() || null,
-            });
-            toast.success(
-              t("inventory.reservations.fulfilled", {
-                count: result.bookings,
-              }),
-            );
+          onIssued={() => {
             reload();
             void utils.booking.invalidate();
           }}
-        >
-          {short.length > 0 && (
-            <p className="text-sm text-amber-700 dark:text-amber-400">
-              {t("inventory.reservations.shortHint", { count: short.length })}
-            </p>
-          )}
-          <Input
-            value={comment}
-            onChange={(event) => setComment(event.target.value)}
-            maxLength={1000}
-            placeholder={t("inventory.reservations.fulfillComment", {
-              title: data.title,
-            })}
-            aria-label={t("inventory.scan.comment")}
-          />
-        </ConfirmDialog>
+        />
       )}
       {cancelOpen && (
         <ConfirmDialog
           open
           setOpen={setCancelOpen}
-          destructive
-          title={t("inventory.reservations.cancelTitle")}
-          description={t("inventory.reservations.cancelDescription")}
-          confirmLabel={t("inventory.reservations.cancel")}
+          destructive={!started}
+          title={t(
+            started
+              ? "inventory.reservations.closeTitle"
+              : "inventory.reservations.cancelTitle",
+          )}
+          description={
+            started
+              ? t("inventory.reservations.closeDescription", {
+                  count: remaining,
+                })
+              : t("inventory.reservations.cancelDescription")
+          }
+          confirmLabel={t(
+            started
+              ? "inventory.reservations.close"
+              : "inventory.reservations.cancel",
+          )}
           onConfirm={async () => {
             await cancel.mutateAsync({ id });
             reload();

@@ -16,6 +16,7 @@ describe("booking rules", () => {
     expect(signedQuantity("WITHDRAWAL", 3)).toBe(-3);
     expect(signedQuantity("RECEIPT", 3)).toBe(3);
     expect(signedQuantity("INITIAL", 3)).toBe(3);
+    expect(signedQuantity("RETURN", 3)).toBe(3);
   });
 
   it("warns below the minimum and at negative stock", () => {

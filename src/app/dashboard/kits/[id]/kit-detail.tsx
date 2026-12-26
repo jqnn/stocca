@@ -361,16 +361,21 @@ function LoadedKit({ kit }: { kit: Kit }) {
 export function QuantityInput({
   value,
   label,
+  min = 1,
   onCommit,
 }: {
   value: number;
   label: string;
+  min?: number;
   onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = React.useState(String(value));
   React.useEffect(() => setDraft(String(value)), [value]);
   const commit = () => {
-    const next = Math.min(Math.max(Math.trunc(Number(draft)), 1), QUANTITY_MAX);
+    const next = Math.min(
+      Math.max(Math.trunc(Number(draft)), min),
+      QUANTITY_MAX,
+    );
     if (!Number.isFinite(next) || next === value) {
       setDraft(String(value));
       return;
@@ -381,7 +386,7 @@ export function QuantityInput({
     <Input
       type="number"
       inputMode="numeric"
-      min={1}
+      min={min}
       max={QUANTITY_MAX}
       value={draft}
       aria-label={label}
@@ -425,7 +430,7 @@ function BookKitDialog({
       submitLabel={t("inventory.article.book")}
       schema={z.object({
         warehouseId: z.string().min(1).transform(Number),
-        type: z.enum(["WITHDRAWAL", "RECEIPT"]),
+        type: z.enum(["WITHDRAWAL", "RECEIPT", "RETURN"]),
         quantity: z.number().int().min(1).max(QUANTITY_MAX),
         recipient: z.custom<RecipientValue>(),
         ticket: z.string().trim().max(TICKET_MAX),
@@ -440,7 +445,6 @@ function BookKitDialog({
         comment: "",
       }}
       onSubmit={async (values) => {
-        const withdrawal = values.type === "WITHDRAWAL";
         const result = await book
           .mutateAsync({
             kitId: kit.id,
@@ -448,9 +452,8 @@ function BookKitDialog({
             type: values.type,
             quantity: values.quantity,
             comment: values.comment || null,
-            ...(withdrawal
-              ? recipientPayload(values.recipient)
-              : { recipientUserId: null, recipientName: null }),
+            ...(values.type !== "RECEIPT" &&
+              recipientPayload(values.recipient)),
             ticket: values.ticket || null,
           })
           .catch((error: unknown) => {
@@ -497,13 +500,12 @@ function BookKitDialog({
             name="type"
             label={t("inventory.scan.mode")}
             required
-            options={[
-              {
-                value: "WITHDRAWAL",
-                label: t("common.bookingTypes.WITHDRAWAL"),
-              },
-              { value: "RECEIPT", label: t("common.bookingTypes.RECEIPT") },
-            ]}
+            options={(["WITHDRAWAL", "RECEIPT", "RETURN"] as const).map(
+              (type) => ({
+                value: type,
+                label: t(`common.bookingTypes.${type}`),
+              }),
+            )}
           />
           <NumberField
             control={control}
@@ -513,11 +515,15 @@ function BookKitDialog({
             min={1}
             max={QUANTITY_MAX}
           />
-          {watch("type") === "WITHDRAWAL" && (
+          {watch("type") !== "RECEIPT" && (
             <RecipientField
               control={control}
               name="recipient"
-              label={t("inventory.recipient.label")}
+              label={t(
+                watch("type") === "RETURN"
+                  ? "inventory.recipient.returnLabel"
+                  : "inventory.recipient.label",
+              )}
               description={t("inventory.recipient.hint")}
             />
           )}

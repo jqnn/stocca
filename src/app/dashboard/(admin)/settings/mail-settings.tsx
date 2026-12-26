@@ -178,7 +178,7 @@ function LoadedMailSettings({ data }: { data: MailData }) {
                 </label>
               )}
             />
-            <div className="grid gap-4 sm:grid-cols-[1fr_8rem_12rem]">
+            <div className="grid items-start gap-4 sm:grid-cols-[1fr_8rem_12rem]">
               <TextField
                 control={control}
                 name="host"
@@ -204,7 +204,7 @@ function LoadedMailSettings({ data }: { data: MailData }) {
                 ]}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
               <TextField
                 control={control}
                 name="user"

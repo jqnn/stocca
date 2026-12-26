@@ -30,6 +30,7 @@
     "system": "Wie System",
     "notifications": "Benachrichtigungen",
     "lowStockDigest": "Tägliche Mindestbestands-Mail",
-    "noEmail": "Keine E-Mail-Adresse hinterlegt. Frag einen Administrator."
+    "noEmail": "Keine E-Mail-Adresse hinterlegt. Frag einen Administrator.",
+    "changePassword": "Passwort ändern"
   }
 }

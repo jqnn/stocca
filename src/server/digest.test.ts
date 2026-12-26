@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isDigestDue, localDate, renderDigest } from "~/server/digest";
+import { localDate } from "~/lib/local-day";
+import { isDigestDue, renderDigest } from "~/server/digest";
 
 describe("low-stock digest", () => {
   const at = (hours: number, minutes = 0) =>
@@ -19,35 +20,33 @@ describe("low-stock digest", () => {
     expect(localDate(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   });
 
+  const row = {
+    quantity: 1,
+    minQuantity: 5,
+    targetQuantity: 10,
+    needed: true,
+    missing: 4,
+    suggestion: 9,
+    reserved: 0,
+    location: null,
+    orderedQuantity: null,
+    orderedAt: null,
+    orderedBy: null,
+    article: {
+      id: 1,
+      code: "IT-00001",
+      name: "Toner & drum",
+      unit: "PIECE" as const,
+      supplier: "ACME",
+      orderUrl: null,
+      manufacturer: null,
+      manufacturerNumber: null,
+    },
+  };
+
   it("lists the articles per warehouse and escapes HTML", () => {
     const mail = renderDigest("Lena", [
-      {
-        warehouse: "Main <store>",
-        rows: [
-          {
-            quantity: 1,
-            minQuantity: 5,
-            targetQuantity: 10,
-            missing: 4,
-            suggestion: 9,
-            reserved: 0,
-            location: null,
-            orderedQuantity: null,
-            orderedAt: null,
-            orderedBy: null,
-            article: {
-              id: 1,
-              code: "IT-00001",
-              name: "Toner & drum",
-              unit: "PIECE",
-              supplier: "ACME",
-              orderUrl: null,
-              manufacturer: null,
-              manufacturerNumber: null,
-            },
-          },
-        ],
-      },
+      { warehouse: "Main <store>", rows: [row] },
     ]);
     expect(mail.subject).toContain("1");
     expect(mail.text).toContain("IT-00001 Toner & drum");
@@ -56,5 +55,29 @@ describe("low-stock digest", () => {
     expect(mail.html).toContain("Main &lt;store&gt;");
     expect(mail.html).toContain("Toner &amp; drum");
     expect(mail.html).not.toContain("<store>");
+    expect(mail.text).not.toContain("reserviert");
+  });
+
+  it("names the reserved part, so 4 of at least 3 makes sense", () => {
+    const mail = renderDigest("Lena", [
+      {
+        warehouse: "Main",
+        rows: [
+          {
+            ...row,
+            quantity: 4,
+            reserved: 2,
+            minQuantity: 3,
+            targetQuantity: 6,
+            missing: 1,
+            suggestion: 4,
+          },
+        ],
+      },
+    ]);
+    const line =
+      "4 (davon 2 reserviert) von mindestens 3 Stk., Vorschlag: 4 bestellen";
+    expect(mail.text).toContain(line);
+    expect(mail.html).toContain(line);
   });
 });

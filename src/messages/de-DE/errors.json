@@ -50,11 +50,13 @@
     "apiKeys": "Die API-Schlüssel konnten nicht geladen werden",
     "users": "Die Benutzer konnten nicht geladen werden",
     "authMethods": "Die Authentifizierungsmethoden konnten nicht geladen werden",
+    "authMethodTest": "Die Verbindung konnte nicht geprüft werden",
     "audit": "Das Audit-Log konnte nicht geladen werden",
     "settings": "Die Einstellungen konnten nicht geladen werden",
     "mail": "Die E-Mail-Einstellungen konnten nicht geladen werden",
     "syncStatus": "Der Stand der Synchronisation konnte nicht geladen werden",
     "auditStatus": "Der Stand des Audit-Logs konnte nicht geladen werden",
+    "expiredRecipients": "Die Zahl der betroffenen Buchungen konnte nicht geladen werden",
     "database": "Der Zustand der Datenbank konnte nicht geladen werden",
     "options": "Die Auswahl konnte nicht geladen werden.",
     "more": "Weitere Einträge konnten nicht geladen werden."

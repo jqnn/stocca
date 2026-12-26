@@ -4,6 +4,7 @@ import { description, id, name } from "./common";
 import {
   ARTICLE_IMAGE_MAX,
   COMMENT_MAX,
+  DESCRIPTION_MAX,
   LIST_PAGE_SIZE,
   QUANTITY_MAX,
   SEARCH_QUERY_MAX,
@@ -86,10 +87,12 @@ export const articleInput = z.object({
   name,
   categoryId: id,
   unit: z.nativeEnum(Unit),
-  description: optionalLongText(2_000),
+  description: optionalLongText(DESCRIPTION_MAX),
   manufacturer: optionalText,
   manufacturerNumber: optionalText,
   supplier: optionalText,
+  /** Devices the article is for, one per line. */
+  compatibleWith: optionalLongText(DESCRIPTION_MAX),
   orderUrl: z
     .union([httpUrl, z.literal("")])
     .nullish()
@@ -159,22 +162,50 @@ export const articleIdsInput = z.object({
 
 const stockKey = { articleId: id, warehouseId: id };
 
-export const updateStockSettingsInput = z
-  .object({
-    ...stockKey,
-    minQuantity: count,
-    /** 0 means no target; otherwise at least the minimum. */
-    targetQuantity: count.default(0),
-    location: optionalText,
-  })
-  .refine(
-    (value) =>
-      value.targetQuantity === 0 || value.targetQuantity >= value.minQuantity,
-    {
-      message: "The target must not be below the minimum",
-      path: ["targetQuantity"],
-    },
+const stockSettings = {
+  minQuantity: count,
+  /** 0 means no target; otherwise at least the minimum. */
+  targetQuantity: count.default(0),
+  location: optionalText,
+};
+
+/** Whether the target leaves room above the minimum; 0 is no target. */
+export function isTargetValid(value: {
+  minQuantity: number;
+  targetQuantity: number;
+}) {
+  return (
+    value.targetQuantity === 0 || value.targetQuantity >= value.minQuantity
   );
+}
+
+const targetIssue = {
+  message: "The target must not be below the minimum",
+  path: ["targetQuantity"],
+};
+
+export const updateStockSettingsInput = z
+  .object({ ...stockKey, ...stockSettings })
+  .refine(isTargetValid, targetIssue);
+
+/** Rows of the table of minimums that are saved in one request. */
+export const STOCK_SETTINGS_ROWS_MAX = 200;
+
+export const updateManyStockSettingsInput = z.object({
+  warehouseId: id,
+  rows: z
+    .array(
+      z
+        .object({ articleId: id, ...stockSettings })
+        .refine(isTargetValid, targetIssue),
+    )
+    .min(1)
+    .max(STOCK_SETTINGS_ROWS_MAX)
+    .refine(
+      (rows) => new Set(rows.map((row) => row.articleId)).size === rows.length,
+      "Every article may appear only once",
+    ),
+});
 
 export const markOrderedInput = z.object({
   ...stockKey,
@@ -193,6 +224,26 @@ export const stockListInput = z.object({
 
 export const stockPageInput = stockListInput.extend(page);
 
+/** Hours by which the first time zone is ahead of UTC. */
+const EARLIEST_ZONE_HOURS = 14;
+
+/** A day that exists and has begun somewhere, e.g. "2026-12-31". */
+const pastDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const start = new Date(`${value}T00:00:00Z`);
+    return (
+      !Number.isNaN(start.getTime()) &&
+      start.toISOString().startsWith(value) &&
+      start.getTime() <= Date.now() + EARLIEST_ZONE_HOURS * 60 * 60 * 1000
+    );
+  }, "Must be a day up to today");
+
+export const stockAtInput = stockListInput
+  .omit({ filter: true })
+  .extend({ date: pastDay });
+
 export const reorderListInput = z.object({ warehouseId: id });
 
 // ---------------------------------------------------------------------------
@@ -208,8 +259,9 @@ export const ticket = z
   .transform(emptyToNull);
 
 /**
- * Who receives a withdrawal: a stocca user or, as a fallback, free text such
- * as an external person or a department. A user wins over the name.
+ * Who receives a withdrawal or brings something back: a stocca user or, as a
+ * fallback, free text such as an external person or a department. A user wins
+ * over the name.
  */
 export const recipientFields = {
   recipientUserId: id.nullish().transform((value) => value ?? null),
@@ -217,24 +269,35 @@ export const recipientFields = {
   ticket,
 };
 
-/** Recipient and ticket only describe withdrawals. */
-function onlyForWithdrawals(value: {
+/** Booking types that name a person: who got it, or who brought it back. */
+const TYPES_WITH_PERSON: BookingType[] = [
+  BookingType.WITHDRAWAL,
+  BookingType.RETURN,
+];
+
+function personMatchesType(value: {
   type: BookingType;
   recipientUserId: number | null;
   recipientName: string | null;
 }) {
   return (
-    value.type === BookingType.WITHDRAWAL ||
+    TYPES_WITH_PERSON.includes(value.type) ||
     (value.recipientUserId === null && value.recipientName === null)
   );
 }
 
-/** Withdrawal, receipt or initial stock from the scan view or article page. */
+const PERSON_MISMATCH = {
+  message: "Only withdrawals and returns have a recipient",
+  path: ["recipientUserId"],
+};
+
+/** Direct booking from the scan view or the article page. */
 export const bookInput = z
   .object({
     type: z.enum([
       BookingType.WITHDRAWAL,
       BookingType.RECEIPT,
+      BookingType.RETURN,
       BookingType.INITIAL,
     ]),
     articleId: id,
@@ -243,10 +306,7 @@ export const bookInput = z
     comment,
     ...recipientFields,
   })
-  .refine(onlyForWithdrawals, {
-    message: "Only withdrawals have a recipient",
-    path: ["recipientUserId"],
-  });
+  .refine(personMatchesType, PERSON_MISMATCH);
 export type BookInput = z.input<typeof bookInput>;
 
 export const transferInput = z
@@ -341,6 +401,8 @@ export const stocktakeListInput = z.object({ warehouseId: id });
 export const startStocktakeInput = z.object({
   warehouseId: id,
   comment: optionalLongText(COMMENT_MAX),
+  /** Staff count without seeing the stock of the system. */
+  blind: z.boolean().default(false),
 });
 
 export const countInput = z.object({
@@ -366,7 +428,7 @@ export const completeStocktakeInput = z.object({
 
 export const kitInput = z.object({
   name,
-  description: optionalLongText(2_000),
+  description: optionalLongText(DESCRIPTION_MAX),
 });
 
 export const updateKitInput = kitInput.extend({ id });
@@ -396,15 +458,16 @@ export const bookKitInput = z
   .object({
     kitId: id,
     warehouseId: id,
-    type: z.enum([BookingType.WITHDRAWAL, BookingType.RECEIPT]),
+    type: z.enum([
+      BookingType.WITHDRAWAL,
+      BookingType.RECEIPT,
+      BookingType.RETURN,
+    ]),
     quantity,
     comment,
     ...recipientFields,
   })
-  .refine(onlyForWithdrawals, {
-    message: "Only withdrawals have a recipient",
-    path: ["recipientUserId"],
-  });
+  .refine(personMatchesType, PERSON_MISMATCH);
 
 // ---------------------------------------------------------------------------
 // Reservations
@@ -465,4 +528,15 @@ export const addKitToReservationInput = z.object({
   quantity,
 });
 
-export const fulfillReservationInput = z.object({ id, comment });
+export const fulfillReservationInput = z.object({
+  id,
+  comment,
+  /**
+   * What to hand out now; the rest stays reserved. Without it, everything
+   * that is left. Articles with 0 are skipped.
+   */
+  items: z
+    .array(z.object({ articleId: id, quantity: count }))
+    .max(500)
+    .nullish(),
+});

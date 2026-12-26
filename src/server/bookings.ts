@@ -7,11 +7,17 @@ import { randomUUID } from "node:crypto";
 import {
   BookingType,
   Prisma,
+  ReservationStatus,
   WarehouseRole,
   type PrismaClient,
 } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
+import {
+  reopenOrder,
+  settleOrder,
+  type PendingOrder,
+} from "~/server/pending-order";
 
 export type Db = Pick<PrismaClient, "$transaction">;
 export type Tx = Prisma.TransactionClient;
@@ -20,6 +26,7 @@ export type Tx = Prisma.TransactionClient;
 export type DirectBookingType =
   | typeof BookingType.WITHDRAWAL
   | typeof BookingType.RECEIPT
+  | typeof BookingType.RETURN
   | typeof BookingType.INITIAL;
 
 /** Sign of the stock change of a direct booking. */
@@ -27,13 +34,22 @@ export function signedQuantity(type: DirectBookingType, quantity: number) {
   return type === BookingType.WITHDRAWAL ? -quantity : quantity;
 }
 
-export type StockState = { quantity: number; minQuantity: number };
+export type StockState = {
+  quantity: number;
+  minQuantity: number;
+  /** Part of the stock held by open reservations. */
+  reserved?: number;
+};
 
 /** Warnings shown after a booking. */
-export function stockWarnings({ quantity, minQuantity }: StockState) {
+export function stockWarnings({
+  quantity,
+  minQuantity,
+  reserved = 0,
+}: StockState) {
   return {
     negative: quantity < 0,
-    belowMinimum: minQuantity > 0 && quantity < minQuantity,
+    belowMinimum: minQuantity > 0 && quantity - reserved < minQuantity,
   };
 }
 
@@ -47,6 +63,8 @@ export type BookingResult = {
   minQuantity: number;
   negative: boolean;
   belowMinimum: boolean;
+  /** Pieces still on order after a receipt; null if nothing is left. */
+  openOrder: number | null;
   createdAt: Date;
 };
 
@@ -137,7 +155,13 @@ export async function lockStock(
   }
   return tx.stock.findUniqueOrThrow({
     where: { articleId_warehouseId: where },
-    select: { quantity: true, minQuantity: true },
+    select: {
+      quantity: true,
+      minQuantity: true,
+      orderedAt: true,
+      orderedQuantity: true,
+      orderedById: true,
+    },
   });
 }
 
@@ -154,9 +178,11 @@ type PostInput = {
   stocktakeId?: number | null;
   kitId?: number | null;
   reservationId?: number | null;
+  /** The order a reversed receipt had settled, to open it again. */
+  reopens?: PendingOrder | null;
 } & Partial<Recipient>;
 
-/** Who received a withdrawal and the ticket it belongs to. */
+/** Who received a withdrawal (or returns it) and the ticket it belongs to. */
 export type Recipient = {
   recipientUserId: number | null;
   recipientName: string | null;
@@ -189,7 +215,13 @@ export async function resolveRecipient(
 
 /** Changes the stock and writes the matching journal row. */
 export async function post(tx: Tx, input: PostInput): Promise<BookingResult> {
-  await lockStock(tx, input.articleId, input.warehouseId);
+  const before = await lockStock(tx, input.articleId, input.warehouseId);
+  // only goods receipts count against a pending order
+  const order =
+    input.type === BookingType.RECEIPT
+      ? settleOrder(before, input.quantity)
+      : null;
+  const reopened = input.reopens ? reopenOrder(before, input.reopens) : null;
   const stock = await tx.stock.update({
     where: {
       articleId_warehouseId: {
@@ -199,12 +231,7 @@ export async function post(tx: Tx, input: PostInput): Promise<BookingResult> {
     },
     data: {
       quantity: { increment: input.quantity },
-      // a goods receipt ends a pending reorder
-      ...(input.type === BookingType.RECEIPT && {
-        orderedQuantity: null,
-        orderedAt: null,
-        orderedById: null,
-      }),
+      ...pendingOrderOf(order?.open ?? reopened),
     },
     select: { quantity: true, minQuantity: true },
   });
@@ -225,6 +252,7 @@ export async function post(tx: Tx, input: PostInput): Promise<BookingResult> {
       stocktakeId: input.stocktakeId ?? null,
       kitId: input.kitId ?? null,
       reservationId: input.reservationId ?? null,
+      ...pendingOrderOf(order?.settled),
     },
     select: { id: true, createdAt: true },
   });
@@ -236,12 +264,20 @@ export async function post(tx: Tx, input: PostInput): Promise<BookingResult> {
     quantity: input.quantity,
     stockAfter: stock.quantity,
     minQuantity: stock.minQuantity,
+    openOrder: order?.open.orderedQuantity ?? null,
     createdAt: booking.createdAt,
     ...stockWarnings(stock),
   };
 }
 
-/** Withdrawal, receipt or initial stock. The caller checks the role. */
+/** Exactly the columns of an order (`lockStock` returns more than those). */
+function pendingOrderOf(order: PendingOrder | null | undefined) {
+  if (!order) return {};
+  const { orderedAt, orderedQuantity, orderedById } = order;
+  return { orderedAt, orderedQuantity, orderedById };
+}
+
+/** Withdrawal, receipt, return or initial stock. The caller checks the role. */
 export function book(
   db: Db,
   input: {
@@ -391,6 +427,41 @@ export function canStillUndo(
   );
 }
 
+/**
+ * Locks the reservation while it is open, so nobody else issues or closes it
+ * at the same time. False if it is closed or does not exist.
+ */
+export async function lockOpenReservation(tx: Tx, id: number) {
+  const { count } = await tx.reservation.updateMany({
+    where: { id, status: ReservationStatus.OPEN },
+    data: { status: ReservationStatus.OPEN },
+  });
+  return count > 0;
+}
+
+/**
+ * Takes back what a reversed withdrawal had issued of a reservation. While
+ * the reservation is open, the pieces are reserved again.
+ */
+async function reserveAgain(
+  tx: Tx,
+  booking: {
+    type: BookingType;
+    articleId: number;
+    quantity: number;
+    reservationId: number | null;
+  },
+) {
+  const { reservationId, articleId, quantity } = booking;
+  if (booking.type !== BookingType.WITHDRAWAL || reservationId === null) return;
+  if (!(await lockOpenReservation(tx, reservationId))) return;
+  await tx.reservationItem.updateMany({
+    where: { reservationId, articleId },
+    // a withdrawal is negative
+    data: { issued: { increment: quantity } },
+  });
+}
+
 /** The booking plus, for a transfer, its other half. */
 export async function loadReversalTargets(tx: Pick<Tx, "booking">, id: number) {
   const booking = await tx.booking.findUnique({
@@ -440,6 +511,7 @@ export function reverse(
       (a, b) => a.warehouseId - b.warehouseId,
     )) {
       try {
+        await reserveAgain(tx, target);
         results.push(
           await post(tx, {
             type: BookingType.REVERSAL,
@@ -450,6 +522,7 @@ export function reverse(
             userId: input.userId,
             transferId: target.transferId,
             reversalOfId: target.id,
+            reopens: target,
           }),
         );
       } catch (error) {

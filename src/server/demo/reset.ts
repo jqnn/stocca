@@ -62,7 +62,7 @@ export async function resetDemoDatabase(
   const plan = planDemoData({
     locale: options.locale,
     now,
-    // the settings are reset to their defaults below
+    // like the other settings, reset to its default below
     barcodePrefix: DEFAULT_SETTINGS.barcodePrefix,
   });
 
@@ -126,6 +126,11 @@ export async function resetDemoDatabase(
       await tx.category.createMany({ data: plan.categories });
       await tx.article.createMany({ data: plan.articles });
       await tx.stock.createMany({ data: plan.stocks });
+      // before the bookings that refer to them
+      await tx.reservation.createMany({ data: plan.reservations });
+      await tx.reservationItem.createMany({ data: plan.reservationItems });
+      await tx.stocktake.createMany({ data: plan.stocktakes });
+      await tx.stocktakeItem.createMany({ data: plan.stocktakeItems });
       // reversals last: the booking they undo must exist
       await tx.booking.createMany({
         data: plan.bookings.filter((booking) => !booking.reversalOfId),
@@ -135,8 +140,7 @@ export async function resetDemoDatabase(
       });
       await tx.kit.createMany({ data: plan.kits });
       await tx.kitItem.createMany({ data: plan.kitItems });
-      await tx.reservation.createMany({ data: plan.reservations });
-      await tx.reservationItem.createMany({ data: plan.reservationItems });
+      await tx.setting.createMany({ data: plan.settings });
     },
     { maxWait: 10_000, timeout: 60_000 },
   );

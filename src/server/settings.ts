@@ -14,6 +14,7 @@ type SettingsDb = Pick<typeof appDb, "setting">;
 const STATE_KEYS = {
   directorySync: "state.directorySync",
   auditPrune: "state.auditPrune",
+  recipientCleanup: "state.recipientCleanup",
 } as const;
 
 /**
@@ -97,4 +98,24 @@ export function setLastAuditPrune(
   state: AuditPruneState,
 ) {
   return writeState(database, STATE_KEYS.auditPrune, state);
+}
+
+export type RecipientCleanupState = {
+  at: string;
+  bookings: number;
+  reservations: number;
+};
+
+export function getLastRecipientCleanup(database: SettingsDb) {
+  return readState<RecipientCleanupState>(
+    database,
+    STATE_KEYS.recipientCleanup,
+  );
+}
+
+export function setLastRecipientCleanup(
+  database: SettingsDb,
+  state: RecipientCleanupState,
+) {
+  return writeState(database, STATE_KEYS.recipientCleanup, state);
 }

@@ -35,3 +35,11 @@ export function reorderSuggestion(state: ReorderState) {
       : state.minQuantity;
   return Math.max(goal - availableOf(state), 1);
 }
+
+/**
+ * Stock another warehouse can give away without falling below its own
+ * minimum.
+ */
+export function surplusOf(state: ReorderState) {
+  return Math.max(availableOf(state) - state.minQuantity, 0);
+}

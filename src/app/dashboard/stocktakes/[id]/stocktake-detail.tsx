@@ -9,9 +9,13 @@ import {
   IconAlertTriangle,
   IconBarcode,
   IconCheck,
+  IconDownload,
   IconEdit,
+  IconEyeOff,
+  IconFileTypePdf,
   IconMinus,
   IconPlus,
+  IconPrinter,
   IconRefresh,
   IconTrash,
   IconX,
@@ -39,8 +43,8 @@ import {
   TableRow,
 } from "~/components/table/table";
 import { FormDialog, FormSubmitError } from "~/components/forms/form-dialog";
+import { SwitchField } from "~/components/forms/switch-field";
 import { TextField } from "~/components/forms/text-field";
-import { FormField } from "~/components/ui/form";
 import { ConfirmDialog } from "~/components/inventory/confirm-dialog";
 import { CompactNumber, Quantity } from "~/components/inventory/format";
 import { JournalList } from "~/components/inventory/journal-list";
@@ -66,8 +70,8 @@ type Pending = {
     active: boolean;
   };
   location: string | null;
-  /** Stock according to the system right now. */
-  systemQuantity: number;
+  /** Stock according to the system right now; null while counting blind. */
+  systemQuantity: number | null;
   counted: number;
   /** Opened by hand (not by a scan): focus the quantity for typing. */
   manual?: boolean;
@@ -107,7 +111,10 @@ function withCount(
         counted: saved.counted,
         stockAtCount: saved.stockAtCount,
         currentStock: saved.stockAtCount,
-        difference: saved.counted - saved.stockAtCount,
+        difference:
+          saved.stockAtCount === null
+            ? null
+            : saved.counted - saved.stockAtCount,
         location: entry.location,
         updatedAt: new Date(),
         countedBy: user && {
@@ -141,6 +148,8 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
   } | null>(null);
   const [completeOpen, setCompleteOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
+  /** A manager looks at the system stock of a blind stocktake. */
+  const [revealed, setRevealed] = React.useState(false);
   const pendingRef = React.useRef<Pending | null>(null);
   const queue = React.useRef<Promise<void>>(Promise.resolve());
   const scanRef = React.useRef<HTMLInputElement>(null);
@@ -246,7 +255,7 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
       setPending({
         article,
         location: article.stock?.location ?? null,
-        systemQuantity: article.stock?.quantity ?? 0,
+        systemQuantity: stocktake.blind ? null : (article.stock?.quantity ?? 0),
         counted: (earlier?.counted ?? 0) + 1,
       });
     },
@@ -269,9 +278,31 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
   const open = data.status === "OPEN";
   const staff = hasWarehouseRole(data.role, WarehouseRole.STAFF);
   const manager = data.role === WarehouseRole.MANAGER;
+  const blind = open && data.blind;
+  const showSystem = !blind || (manager && revealed);
   const differences = data.items.filter((item) => item.difference !== 0);
   const counted = useShowMore(data.items);
   const uncounted = useShowMore(data.uncounted);
+
+  const tiles = [
+    {
+      label: t("inventory.stocktake.countedArticles"),
+      value: data.items.length,
+    },
+  ];
+  if (showSystem) {
+    tiles.push({
+      label: t("inventory.stocktake.withDifference"),
+      value: differences.length,
+    });
+  }
+  if (open) {
+    // only known while counting: afterwards the stock has moved on
+    tiles.push({
+      label: t("inventory.stocktake.notCounted"),
+      value: data.uncounted.length,
+    });
+  }
 
   return (
     <>
@@ -303,23 +334,71 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
           })
         }
         actions={
-          open &&
-          manager && (
-            <>
+          <>
+            {open && manager && (
               <Button onClick={() => setCompleteOpen(true)}>
                 <IconCheck aria-hidden="true" />
                 {t("inventory.stocktake.complete")}
               </Button>
+            )}
+            {open && staff && data.uncounted.length > 0 && (
+              <Button variant="outline" asChild>
+                <a
+                  href={`/api/export/stocktakes/${id}?format=list`}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <IconPrinter aria-hidden="true" />
+                  {t("inventory.stocktake.printList")}
+                </a>
+              </Button>
+            )}
+            {open && manager && (
               <Button variant="ghost" onClick={() => setCancelOpen(true)}>
                 <IconX aria-hidden="true" />
                 {t("inventory.stocktake.cancel")}
               </Button>
-            </>
-          )
+            )}
+            {data.status === "COMPLETED" && (
+              <>
+                <Button variant="outline" asChild>
+                  <a
+                    href={`/api/export/stocktakes/${id}?format=pdf`}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <IconFileTypePdf aria-hidden="true" />
+                    {t("inventory.stocktake.protocol")}
+                  </a>
+                </Button>
+                <Button variant="outline" asChild>
+                  <a href={`/api/export/stocktakes/${id}?format=csv`} download>
+                    <IconDownload aria-hidden="true" />
+                    CSV
+                  </a>
+                </Button>
+              </>
+            )}
+          </>
         }
       />
 
       <div className="flex flex-col gap-6">
+        {blind && (
+          <div className="bg-muted/50 flex flex-col gap-3 rounded-xl border p-4 text-sm sm:flex-row sm:items-center">
+            <IconEyeOff
+              className="text-muted-foreground size-5 shrink-0"
+              aria-hidden="true"
+            />
+            <p className="flex-1">{t("inventory.stocktake.blindActive")}</p>
+            {manager && (
+              <Label className="gap-2 font-normal">
+                <Switch checked={revealed} onCheckedChange={setRevealed} />
+                {t("inventory.stocktake.reveal")}
+              </Label>
+            )}
+          </div>
+        )}
         {open && staff && (
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             <ScanInput ref={scanRef} onCode={handleCode} />
@@ -384,14 +463,13 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
           </div>
         )}
 
-        <dl className="grid grid-cols-3 gap-3">
-          {(
-            [
-              [t("inventory.stocktake.countedArticles"), data.items.length],
-              [t("inventory.stocktake.withDifference"), differences.length],
-              [t("inventory.stocktake.notCounted"), data.uncounted.length],
-            ] as const
-          ).map(([label, value]) => (
+        <dl
+          className={cn(
+            "grid gap-3",
+            tiles.length === 3 ? "grid-cols-3" : "grid-cols-2",
+          )}
+        >
+          {tiles.map(({ label, value }) => (
             <div key={label} className="rounded-xl border p-3">
               <dt className="text-muted-foreground text-xs">{label}</dt>
               <dd className="font-display text-2xl font-semibold tabular-nums">
@@ -417,15 +495,19 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
                   <TableRow className="hover:bg-transparent">
                     <TableHead>{t("inventory.journal.article")}</TableHead>
                     <TableHead>{t("inventory.stock.location")}</TableHead>
-                    <TableHead className="text-right">
-                      {t("inventory.stocktake.expected")}
-                    </TableHead>
+                    {showSystem && (
+                      <TableHead className="text-right">
+                        {t("inventory.stocktake.expected")}
+                      </TableHead>
+                    )}
                     <TableHead className="text-right">
                       {t("inventory.stocktake.countedQuantity")}
                     </TableHead>
-                    <TableHead className="text-right">
-                      {t("inventory.stocktake.difference")}
-                    </TableHead>
+                    {showSystem && (
+                      <TableHead className="text-right">
+                        {t("inventory.stocktake.difference")}
+                      </TableHead>
+                    )}
                     <TableHead>{t("common.user")}</TableHead>
                     <TableHead />
                   </TableRow>
@@ -453,19 +535,23 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
                       >
                         {item.location ?? <Missing />}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {format.number(item.stockAtCount)}
-                      </TableCell>
+                      {showSystem && (
+                        <TableCell className="text-right tabular-nums">
+                          {format.number(item.stockAtCount ?? 0)}
+                        </TableCell>
+                      )}
                       <TableCell className="text-right font-medium tabular-nums">
                         {format.number(item.counted)}
                       </TableCell>
-                      <TableCell className="text-right">
-                        {item.difference === 0 ? (
-                          <span className="text-muted-foreground">±0</span>
-                        ) : (
-                          <Quantity value={item.difference} signed />
-                        )}
-                      </TableCell>
+                      {showSystem && (
+                        <TableCell className="text-right">
+                          {item.difference ? (
+                            <Quantity value={item.difference} signed />
+                          ) : (
+                            <span className="text-muted-foreground">±0</span>
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell className="text-muted-foreground max-w-40 truncate text-xs">
                         {item.countedBy?.displayName ??
                           item.countedBy?.userName ??
@@ -483,7 +569,9 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
                                 setPending({
                                   article: item.article,
                                   location: item.location,
-                                  systemQuantity: item.currentStock,
+                                  systemQuantity: data.blind
+                                    ? null
+                                    : item.currentStock,
                                   counted: item.counted,
                                   manual: true,
                                 })
@@ -545,57 +633,75 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>{t("inventory.journal.article")}</TableHead>
-                    <TableHead>{t("inventory.stock.location")}</TableHead>
-                    <TableHead className="text-right">
-                      {t("inventory.stocktake.expected")}
-                    </TableHead>
+                    {showSystem && (
+                      <TableHead className="text-right">
+                        {t("inventory.stocktake.expected")}
+                      </TableHead>
+                    )}
                     <TableHead />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {uncounted.visible.map((row) => (
-                    <TableRow key={row.article.id}>
-                      <TableCell
-                        className="max-w-64 truncate"
-                        title={row.article.name}
-                      >
-                        {row.article.name}
-                        <span className="text-muted-foreground ml-1.5 font-mono text-[11px]">
-                          {row.article.code}
-                        </span>
-                      </TableCell>
-                      <TableCell
-                        className="text-muted-foreground max-w-40 truncate"
-                        title={row.location ?? undefined}
-                      >
-                        {row.location ?? <Missing />}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Quantity
-                          value={row.quantity}
-                          unit={row.article.unit}
-                        />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {staff && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              setPending({
-                                article: row.article,
-                                location: row.location,
-                                systemQuantity: row.quantity,
-                                counted: Math.max(row.quantity, 0),
-                                manual: true,
-                              })
-                            }
+                  {uncounted.visible.map((row, index) => (
+                    <React.Fragment key={row.article.id}>
+                      {(index === 0 ||
+                        uncounted.visible[index - 1]?.location !==
+                          row.location) && (
+                        <TableRow className="bg-muted/50 hover:bg-muted/50">
+                          <TableHead
+                            scope="colgroup"
+                            colSpan={showSystem ? 3 : 2}
+                            className="h-8 text-xs"
                           >
-                            {t("inventory.stocktake.count")}
-                          </Button>
+                            {row.location ??
+                              t("inventory.stocktake.noLocation")}
+                          </TableHead>
+                        </TableRow>
+                      )}
+                      <TableRow>
+                        <TableCell
+                          className="max-w-64 truncate"
+                          title={row.article.name}
+                        >
+                          {row.article.name}
+                          <span className="text-muted-foreground ml-1.5 font-mono text-[11px]">
+                            {row.article.code}
+                          </span>
+                        </TableCell>
+                        {showSystem && (
+                          <TableCell className="text-right">
+                            <Quantity
+                              value={row.quantity ?? 0}
+                              unit={row.article.unit}
+                            />
+                          </TableCell>
                         )}
-                      </TableCell>
-                    </TableRow>
+                        <TableCell className="text-right">
+                          {staff && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                setPending({
+                                  article: row.article,
+                                  location: row.location,
+                                  systemQuantity: data.blind
+                                    ? null
+                                    : row.quantity,
+                                  // a suggestion would give the stock away
+                                  counted: data.blind
+                                    ? 0
+                                    : Math.max(row.quantity ?? 0, 0),
+                                  manual: true,
+                                })
+                              }
+                            >
+                              {t("inventory.stocktake.count")}
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    </React.Fragment>
                   ))}
                 </TableBody>
               </Table>
@@ -612,7 +718,7 @@ function LoadedStocktake({ data }: { data: Stocktake }) {
             <h2 id="booked" className="font-display text-lg font-semibold">
               {t("inventory.stocktake.booked")}
             </h2>
-            <JournalList filter={{ stocktakeId: id }} pageSize={50} />
+            <JournalList filter={{ stocktakeId: id }} showWarehouse={false} />
           </section>
         )}
       </div>
@@ -670,7 +776,10 @@ function CountCard({
         Math.min(QUANTITY_MAX, Number.isNaN(value) ? 0 : value),
       ),
     });
-  const difference = pending.counted - pending.systemQuantity;
+  const difference =
+    pending.systemQuantity === null
+      ? null
+      : pending.counted - pending.systemQuantity;
 
   return (
     <div
@@ -696,20 +805,22 @@ function CountCard({
           {pending.article.code}
           {pending.location && ` · ${pending.location}`}
         </p>
-        <p className="mt-1 text-sm">
-          {t("inventory.stocktake.system")}{" "}
-          <Quantity
-            value={pending.systemQuantity}
-            unit={pending.article.unit}
-          />
-          {" · "}
-          {t("inventory.stocktake.difference")}{" "}
-          {difference === 0 ? (
-            <span className="text-muted-foreground">±0</span>
-          ) : (
-            <Quantity value={difference} signed />
-          )}
-        </p>
+        {pending.systemQuantity !== null && (
+          <p className="mt-1 text-sm">
+            {t("inventory.stocktake.system")}{" "}
+            <Quantity
+              value={pending.systemQuantity}
+              unit={pending.article.unit}
+            />
+            {" · "}
+            {t("inventory.stocktake.difference")}{" "}
+            {difference ? (
+              <Quantity value={difference} signed />
+            ) : (
+              <span className="text-muted-foreground">±0</span>
+            )}
+          </p>
+        )}
       </div>
       <div className="flex items-center gap-2">
         <Button
@@ -832,7 +943,7 @@ function CompleteDialog({
         setOpen(false);
       }}
     >
-      {({ control, watch }) => (
+      {({ control }) => (
         <>
           <TextField
             control={control}
@@ -843,36 +954,14 @@ function CompleteDialog({
             maxLength={COMMENT_MAX}
           />
           {stocktake.uncounted.length > 0 && (
-            <FormField
+            <SwitchField
               control={control}
               name="zeroUncounted"
-              render={({ field }) => (
-                <div
-                  className={cn(
-                    "flex items-start gap-3 rounded-lg border p-3",
-                    watch("zeroUncounted") && "border-destructive/50",
-                  )}
-                >
-                  <Switch
-                    id="zero-uncounted"
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                  <Label
-                    htmlFor="zero-uncounted"
-                    className="flex flex-col items-start gap-1 font-normal"
-                  >
-                    <span className="font-medium">
-                      {t("inventory.stocktake.zeroUncounted", {
-                        count: stocktake.uncounted.length,
-                      })}
-                    </span>
-                    <span className="text-muted-foreground text-xs">
-                      {t("inventory.stocktake.zeroUncountedHint")}
-                    </span>
-                  </Label>
-                </div>
-              )}
+              destructive
+              label={t("inventory.stocktake.zeroUncounted", {
+                count: stocktake.uncounted.length,
+              })}
+              description={t("inventory.stocktake.zeroUncountedHint")}
             />
           )}
         </>

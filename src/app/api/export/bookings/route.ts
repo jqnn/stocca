@@ -7,18 +7,12 @@ import {
   journalWhere,
 } from "~/server/api/routers/booking";
 import { journalInput } from "~/lib/validators";
-import { csvResponse, toCsv, type CsvValue } from "~/lib/csv";
+import { csvResponse, localDateTime, toCsv, type CsvValue } from "~/lib/csv";
 
 /** Upper bound of exported bookings, to keep the response reasonable. */
 const EXPORT_MAX = 50_000;
 
 const number = (value: string | null) => (value ? Number(value) : null);
-
-/** Server-local "YYYY-MM-DD HH:MM:SS", which spreadsheets read as a date. */
-function localDateTime(date: Date) {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
 
 /** GET /api/export/bookings?warehouseId=&articleId=&userId=&type=&search=&from=&to= → CSV */
 export async function GET(request: Request) {

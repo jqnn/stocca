@@ -40,6 +40,7 @@ export const WEBHOOK_EVENTS = [
   "stock.daily_digest",
   "stocktake.completed",
   "reservation.created",
+  "reservation.due",
   "reservation.fulfilled",
   "reservation.cancelled",
 ] as const;

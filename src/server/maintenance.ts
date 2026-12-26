@@ -10,6 +10,8 @@ import {
 } from "~/server/settings";
 import { runDirectorySync } from "~/server/directory-sync";
 import { runLowStockDigest } from "~/server/digest";
+import { runReservationReminders } from "~/server/reservation-reminders";
+import { runRecipientRetention } from "~/server/recipient-retention";
 import { runWebhookDigest } from "~/server/webhooks";
 import { isSetupComplete } from "~/server/setup";
 
@@ -85,8 +87,10 @@ export async function runMaintenance(db: Db, now = Date.now()) {
     }
 
     await pruneExpiredSessions(db, now);
+    await runRecipientRetention(db, new Date(now));
     await runLowStockDigest(db, new Date(now));
     await runWebhookDigest(db, new Date(now));
+    await runReservationReminders(db, new Date(now));
   } catch (error) {
     console.error("[maintenance] Scheduled maintenance failed:", error);
   }
@@ -98,10 +102,10 @@ async function runWhenSetUp(db: Db) {
 }
 
 /**
- * Checks periodically whether the directory sync, the audit log cleanup or
- * the daily low-stock email is due (see the admin settings), and removes
- * expired sessions. The "last run" timestamps live in the database, so a
- * restart does not reset the intervals.
+ * Checks periodically whether the directory sync, the cleanup of the audit
+ * log and of old recipients or the daily messages are due (see the admin
+ * settings), and removes expired sessions. The "last run" timestamps live in
+ * the database, so a restart does not reset the intervals.
  */
 export function startMaintenanceScheduler(db: Db) {
   // `next dev` may evaluate instrumentation more than once

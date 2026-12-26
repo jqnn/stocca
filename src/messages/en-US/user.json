@@ -24,6 +24,14 @@
     "title": "Saved",
     "message": "The email address has been updated."
   },
+  "resetPassword": {
+    "action": "Reset password",
+    "self": "Change your own password in the user menu"
+  },
+  "passwordReset": {
+    "title": "Password reset",
+    "message": "Tell {user} the new password in a safe way. It can be changed in the user menu."
+  },
   "status": {
     "label": "Status",
     "active": "Active",

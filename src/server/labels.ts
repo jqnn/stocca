@@ -12,9 +12,8 @@ import {
 } from "pdf-lib";
 import type { Settings } from "~/lib/settings";
 import { code128Widths } from "~/lib/code128";
+import { A4, MM, printable, wrap } from "~/server/pdf";
 
-const MM = 72 / 25.4;
-const A4 = { width: 210, height: 297 };
 /** Light space left and right of the bars that scanners need. */
 const QUIET_MODULES = 10;
 
@@ -32,50 +31,6 @@ export type LabelLayout = Pick<
   | "labelSingleWidth"
   | "labelSingleHeight"
 >;
-
-/** Replaces characters the standard PDF font cannot show. */
-function printable(font: PDFFont, text: string) {
-  const supported = new Set(font.getCharacterSet());
-  return [...text.normalize("NFC")]
-    .map((char) => (supported.has(char.codePointAt(0)!) ? char : "?"))
-    .join("");
-}
-
-/** Splits `text` into at most `maxLines` lines that fit `width` (points). */
-function wrap(
-  font: PDFFont,
-  text: string,
-  size: number,
-  width: number,
-  maxLines: number,
-) {
-  const fits = (value: string) => font.widthOfTextAtSize(value, size) <= width;
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (fits(next)) {
-      line = next;
-      continue;
-    }
-    if (line) lines.push(line);
-    line = word;
-    if (lines.length === maxLines) break;
-  }
-  if (line && lines.length < maxLines) lines.push(line);
-  const truncated =
-    lines.length === maxLines && lines.join(" ").length < text.length;
-
-  // shorten the last line (or a single long word) with an ellipsis
-  return lines.map((value, index) => {
-    const last = index === lines.length - 1;
-    if (fits(value) && !(last && truncated)) return value;
-    let cut = value;
-    while (cut.length > 1 && !fits(`${cut}…`)) cut = cut.slice(0, -1);
-    return `${cut}…`;
-  });
-}
 
 function drawLabel(
   page: PDFPage,

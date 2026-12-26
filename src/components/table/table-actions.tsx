@@ -20,6 +20,8 @@ export interface TableActionOptions<TData> extends TableActionLabels {
   canEdit?: (value: TData) => boolean;
   /** Disables only the edit button; overrides `disabled` for it. */
   editDisabled?: (value: TData) => boolean;
+  /** Further buttons, shown in front of the others. */
+  extra?: (value: TData) => React.ReactNode;
 }
 
 function TableActionButtons({
@@ -30,6 +32,7 @@ function TableActionButtons({
   onDeleteClick,
   editLabel,
   deleteLabel,
+  extra,
 }: {
   id: number;
   isDisabled: boolean;
@@ -37,6 +40,7 @@ function TableActionButtons({
   isEditDisabled?: boolean;
   onEditClick?: ((value: number) => void) | null;
   onDeleteClick?: ((value: number) => void) | null;
+  extra?: React.ReactNode;
 } & TableActionLabels) {
   const t = useTranslations("components.tableActions");
   const edit = editLabel ?? t("edit");
@@ -44,6 +48,7 @@ function TableActionButtons({
 
   return (
     <div className="flex flex-row justify-end gap-1">
+      {extra}
       {onEditClick && (
         <Button
           type="button"
@@ -76,15 +81,15 @@ function TableActionButtons({
 
 /**
  * Builds an "actions" column with icon-only, keyboard-accessible edit/delete
- * buttons. `options` can override their (translated) accessible names and
- * limit editing to some rows.
+ * buttons. `options` can override their (translated) accessible names, limit
+ * editing to some rows and add buttons.
  */
 export default function TableActions<TData extends RowData>(
   title: string,
   onEditClick?: ((value: number) => void) | null,
   onDeleteClick?: ((value: number) => void) | null,
   disabled?: ((value: TData) => boolean) | null,
-  { canEdit, editDisabled, ...labels }: TableActionOptions<TData> = {},
+  { canEdit, editDisabled, extra, ...labels }: TableActionOptions<TData> = {},
 ) {
   return {
     accessorKey: "actions",
@@ -102,6 +107,7 @@ export default function TableActions<TData extends RowData>(
           isEditDisabled={editDisabled?.(value)}
           onEditClick={!canEdit || canEdit(value) ? onEditClick : null}
           onDeleteClick={onDeleteClick}
+          extra={extra?.(value)}
           {...labels}
         />
       );

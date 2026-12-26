@@ -11,12 +11,14 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 import { createTranslator } from "next-intl";
-import { WebhookFormat, type BookingType, type Webhook } from "@prisma/client";
+import { BookingType, WebhookFormat, type Webhook } from "@prisma/client";
 import type { db as appDb } from "~/server/db";
 import messages from "~/messages/de-DE";
 import { isDemoMode } from "~/server/demo/config";
 import { WEBHOOK_EVENTS, type WebhookEvent } from "~/lib/validators";
-import { isDigestDue, localDate, type DigestState } from "~/server/digest";
+import { localDate } from "~/lib/local-day";
+import { isDigestDue, type DigestState } from "~/server/digest";
+import { publicOrigin } from "~/server/public-origin";
 import { getSettings, readState, writeState } from "~/server/settings";
 import { loadReorderList } from "~/server/stock-queries";
 
@@ -186,15 +188,6 @@ function bookingTypeLabel(type: BookingType) {
   return common(`bookingTypes.${type}`);
 }
 
-function publicOrigin() {
-  const url = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL;
-  try {
-    return url ? new URL(url).origin : null;
-  } catch {
-    return null;
-  }
-}
-
 function link(path: string) {
   const origin = publicOrigin();
   return origin ? `${origin}${path}` : null;
@@ -257,7 +250,16 @@ export async function describeEvent(
         ],
       ];
       if (booking.user) facts.push([t("facts.user"), userLabel(booking.user)]);
-      if (recipient) facts.push([t("facts.recipient"), recipient]);
+      if (recipient) {
+        facts.push([
+          t(
+            booking.type === BookingType.RETURN
+              ? "facts.returnedBy"
+              : "facts.recipient",
+          ),
+          recipient,
+        ]);
+      }
       if (booking.ticket) facts.push([t("facts.ticket"), booking.ticket]);
       if (booking.comment) facts.push([t("facts.comment"), booking.comment]);
       return {
@@ -326,6 +328,7 @@ export async function describeEvent(
             name: string;
             unit: string;
             quantity: number;
+            reserved: number;
             minQuantity: number;
             suggestion: number;
           }[])
@@ -339,6 +342,7 @@ export async function describeEvent(
               code: row.code,
               name: row.name,
               quantity: row.quantity,
+              reserved: row.reserved,
               minimum: row.minQuantity,
               unit: unitLabel(row.unit),
               suggestion: row.suggestion,
@@ -373,6 +377,7 @@ export async function describeEvent(
     }
 
     case "reservation.created":
+    case "reservation.due":
     case "reservation.fulfilled":
     case "reservation.cancelled": {
       const id = numberOf(payload.reservationId);
@@ -392,7 +397,7 @@ export async function describeEvent(
         : null;
       const title = reservation?.title ?? textOf(payload.title);
       const kind = event.slice("reservation.".length) as
-        "created" | "fulfilled" | "cancelled";
+        "created" | "due" | "fulfilled" | "cancelled";
       const facts: [string, string][] = [];
       if (reservation) {
         facts.push([t("facts.warehouse"), reservation.warehouse.name]);

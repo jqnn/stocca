@@ -11,6 +11,7 @@ const ldap = vi.hoisted(() => {
     unbind: ReturnType<typeof vi.fn>;
   }> = [];
   const behaviour = {
+    startTLS: async (): Promise<void> => undefined,
     bind: async (_dn: string, _password: string): Promise<void> => undefined,
     search: async (): Promise<{ searchEntries: { dn: string }[] }> => ({
       searchEntries: [{ dn: "uid=alice,ou=people,dc=example,dc=org" }],
@@ -26,7 +27,7 @@ vi.mock("ldapts", () => ({
   ) {
     const instance = {
       options,
-      startTLS: vi.fn(async () => undefined),
+      startTLS: vi.fn(() => ldap.behaviour.startTLS()),
       bind: vi.fn((dn: string, password: string) =>
         ldap.behaviour.bind(dn, password),
       ),
@@ -45,6 +46,7 @@ import {
   emailOf,
   escapeLDAPSearchFilter,
   getUidAttribute,
+  testDirectory,
   type DirectoryAuthMethod,
 } from "~/server/auth/directory";
 
@@ -62,6 +64,7 @@ const baseMethod: DirectoryAuthMethod = {
 
 beforeEach(() => {
   ldap.instances.length = 0;
+  ldap.behaviour.startTLS = async () => undefined;
   ldap.behaviour.bind = async () => undefined;
   ldap.behaviour.search = async () => ({
     searchEntries: [{ dn: "uid=alice,ou=people,dc=example,dc=org" }],
@@ -277,6 +280,137 @@ describe("authorizeDirectory", () => {
       "ldap://dc1.example.org:389",
       "ldap://dc2.example.org:389",
     ]);
+  });
+});
+
+describe("testDirectory", () => {
+  /** Lets the first controller fail like a real one would. */
+  const failWith = (error: Error) => {
+    ldap.behaviour.bind = async () => {
+      throw error;
+    };
+  };
+
+  it("signs in the service account and looks for users", async () => {
+    await expect(
+      testDirectory({ ...baseMethod, usersDN: "ou=people,dc=example,dc=org" }),
+    ).resolves.toEqual([
+      { url: "ldap://ldap.example.org:389", problem: null, detail: null },
+    ]);
+    const client = ldap.instances[0]!;
+    expect(client.bind).toHaveBeenCalledExactlyOnceWith(
+      "cn=service",
+      "service-secret",
+    );
+    expect(client.search).toHaveBeenCalledWith(
+      "ou=people,dc=example,dc=org",
+      expect.objectContaining({ filter: "(uid=*)", sizeLimit: 1 }),
+    );
+    expect(client.unbind).toHaveBeenCalled();
+  });
+
+  it("checks every controller, not only the first that answers", async () => {
+    let calls = 0;
+    ldap.behaviour.bind = async () => {
+      calls += 1;
+      if (calls === 2) {
+        throw Object.assign(new Error("connect ECONNREFUSED 10.0.0.2:389"), {
+          code: "ECONNREFUSED",
+        });
+      }
+    };
+    const results = await testDirectory({
+      ...baseMethod,
+      controllers: "dc1.example.org,dc2.example.org",
+    });
+    expect(results).toEqual([
+      { url: "ldap://dc1.example.org:389", problem: null, detail: null },
+      {
+        url: "ldap://dc2.example.org:389",
+        problem: "unreachable",
+        detail: "connect ECONNREFUSED 10.0.0.2:389",
+      },
+    ]);
+  });
+
+  it.each([
+    ["credentials", { code: 49 }, "AcceptSecurityContext error, data 52e"],
+    ["baseDN", { code: 32 }, "No Such Object"],
+    ["baseDN", { code: 34 }, "Invalid DN Syntax"],
+    ["unreachable", { code: "ENOTFOUND" }, "getaddrinfo ENOTFOUND dc1"],
+    ["unreachable", {}, "Connection timeout"],
+    ["encryption", { code: "SELF_SIGNED_CERT_IN_CHAIN" }, "self-signed"],
+    ["encryption", { code: "ERR_TLS_CERT_ALTNAME_INVALID" }, "altnames"],
+    ["encryption", { code: "ERR_SSL_WRONG_VERSION_NUMBER" }, "wrong version"],
+    ["encryptionRequired", { code: 8 }, "Strong(er) authentication required"],
+    ["encryptionRequired", { code: 13 }, "Confidentiality required"],
+    ["other", { code: 53 }, "Unwilling to perform"],
+  ])("explains a failure as %s %j", async (problem, properties, message) => {
+    failWith(Object.assign(new Error(message), properties));
+    await expect(testDirectory(baseMethod)).resolves.toEqual([
+      { url: "ldap://ldap.example.org:389", problem, detail: message },
+    ]);
+  });
+
+  it("notices a server that does not offer StartTLS", async () => {
+    const encrypted: DirectoryAuthMethod = {
+      ...baseMethod,
+      securityType: "TLS",
+    };
+    ldap.behaviour.startTLS = async () => {
+      throw Object.assign(new Error("Protocol Error Code: 0x2"), { code: 2 });
+    };
+    await expect(testDirectory(encrypted)).resolves.toMatchObject([
+      { problem: "encryption", detail: "Protocol Error Code: 0x2" },
+    ]);
+    ldap.behaviour.startTLS = async () => {
+      throw Object.assign(new Error("connect ECONNREFUSED 10.0.0.1:389"), {
+        code: "ECONNREFUSED",
+      });
+    };
+    await expect(testDirectory(encrypted)).resolves.toMatchObject([
+      { problem: "unreachable" },
+    ]);
+  });
+
+  it("makes the messages of the servers readable", async () => {
+    failWith(
+      Object.assign(new Error("80090308: LdapErr, data 52e, v3839\0"), {
+        code: 49,
+      }),
+    );
+    await expect(testDirectory(baseMethod)).resolves.toMatchObject([
+      { detail: "80090308: LdapErr, data 52e, v3839" },
+    ]);
+    // a server without a text of its own leaves only the code
+    failWith(
+      Object.assign(new Error(" Code: 0x32"), {
+        name: "InsufficientAccessError",
+        code: 50,
+      }),
+    );
+    await expect(testDirectory(baseMethod)).resolves.toMatchObject([
+      { problem: "other", detail: "InsufficientAccessError, Code: 0x32" },
+    ]);
+    // "localhost" has two addresses, and the error for both no message
+    failWith(Object.assign(new AggregateError([]), { code: "ECONNREFUSED" }));
+    await expect(testDirectory(baseMethod)).resolves.toMatchObject([
+      { problem: "unreachable", detail: "ECONNREFUSED" },
+    ]);
+  });
+
+  it("notices a place in the directory without any users", async () => {
+    ldap.behaviour.search = async () => ({ searchEntries: [] });
+    await expect(testDirectory(baseMethod)).resolves.toMatchObject([
+      { problem: "noUsers" },
+    ]);
+  });
+
+  it("checks nothing if the configuration is incomplete", async () => {
+    await expect(
+      testDirectory({ ...baseMethod, password: null }),
+    ).resolves.toEqual([]);
+    expect(ldap.instances).toHaveLength(0);
   });
 });
 

@@ -54,7 +54,10 @@
       "USER_ACTIVATED": "<b>{actor}</b> hat den Benutzer <b>{target}</b> wieder aktiviert",
       "USER_ROLE_CHANGED": "<b>{actor}</b> hat die Rolle von <b>{target}</b> geändert",
       "USER_EMAIL_CHANGED": "<b>{actor}</b> hat die E-Mail-Adresse von <b>{target}</b> geändert",
+      "USER_PASSWORD_CHANGED": "<b>{actor}</b> hat das eigene Passwort geändert",
+      "USER_PASSWORD_RESET": "<b>{actor}</b> hat das Passwort von <b>{target}</b> zurückgesetzt",
       "AUTH_METHOD_CREATED": "<b>{actor}</b> hat die Authentifizierungsmethode <b>{target}</b> hinzugefügt",
+      "AUTH_METHOD_UPDATED": "<b>{actor}</b> hat die Authentifizierungsmethode <b>{target}</b> bearbeitet",
       "AUTH_METHOD_DELETED": "<b>{actor}</b> hat die Authentifizierungsmethode <b>{target}</b> gelöscht",
       "WAREHOUSE_CREATED": "<b>{actor}</b> hat das Lager <b>{target}</b> angelegt",
       "WAREHOUSE_UPDATED": "<b>{actor}</b> hat das Lager <b>{target}</b> bearbeitet",
@@ -64,6 +67,7 @@
       "SETTINGS_UPDATED": "<b>{actor}</b> hat die Einstellungen geändert",
       "DIRECTORY_SYNCED": "Verzeichnis-Synchronisation abgeschlossen",
       "AUDIT_LOG_PRUNED": "Alte Audit-Log-Einträge wurden gelöscht",
+      "RECIPIENTS_ANONYMIZED": "Namen von Empfängern wurden aus alten Buchungen entfernt",
       "ARTICLE_CREATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> angelegt",
       "ARTICLE_UPDATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> bearbeitet",
       "ARTICLE_DEACTIVATED": "<b>{actor}</b> hat den Artikel <b>{target}</b> deaktiviert",
@@ -88,6 +92,27 @@
       "WEBHOOK_DELETED": "<b>{actor}</b> hat den Webhook <b>{target}</b> gelöscht"
     },
     "emptyHint": "Anmeldungen und Änderungen werden ab jetzt hier protokolliert."
+  },
+  "authMethods": {
+    "test": "Verbindung prüfen",
+    "testTitle": "Verbindung zu {name}",
+    "testing": "Die Verbindung wird geprüft …",
+    "notTested": "Die Verbindung wurde nicht geprüft.",
+    "incomplete": "Die Angaben sind unvollständig. Bearbeite die Methode und ergänze sie.",
+    "allWork": "Alles in Ordnung: Benutzer können sich über diese Methode anmelden.",
+    "someWork": "Benutzer können sich anmelden, aber nicht jeder Controller ist in Ordnung.",
+    "noneWorks": "Zurzeit kann sich niemand über diese Methode anmelden.",
+    "works": "Dienstkonto angemeldet, Benutzer gefunden",
+    "problems": {
+      "unreachable": "Der Server ist nicht erreichbar. Prüfe Adresse, Port und Firewall.",
+      "encryption": "Die verschlüsselte Verbindung kam nicht zustande. Prüfe Sicherheitstyp, Port und Zertifikat.",
+      "encryptionRequired": "Der Server verlangt eine verschlüsselte Verbindung. Wähle den Sicherheitstyp TLS oder SSL.",
+      "credentials": "Das Dienstkonto wurde abgelehnt. Prüfe Benutzername und Passwort; vielleicht ist es abgelaufen.",
+      "baseDN": "Diese Stelle gibt es im Verzeichnis nicht. Prüfe Basis-DN und Benutzer-DN.",
+      "noUsers": "Das Dienstkonto ist angemeldet, findet hier aber keine Benutzer. Prüfe Basis-DN und Benutzer-DN.",
+      "other": "Der Server hat die Anfrage abgelehnt."
+    },
+    "again": "Erneut prüfen"
   },
   "settings": {
     "title": "Einstellungen",
@@ -146,6 +171,21 @@
       "progress": "Verzeichnis {current} von {total}: {name}",
       "progressUsers": "{done} von {total} Konten abgeglichen",
       "progressReading": "Konten werden gelesen …"
+    },
+    "privacy": {
+      "title": "Datenschutz",
+      "description": "Wie lange stocca sich merkt, wer Artikel bekommen hat.",
+      "retention": "Namen von Empfängern entfernen nach",
+      "retentionHint": "Danach verschwinden sie automatisch aus Buchungen und erledigten Reservierungen, und das lässt sich nicht rückgängig machen. Mengen, Tickets und Kommentare bleiben. Mindestens {min} Tage; 0 bewahrt die Namen unbegrenzt auf.",
+      "off": "Die Namen bleiben unbegrenzt gespeichert.",
+      "nothing": "Zurzeit ist kein Name älter als {days} Tage.",
+      "amount": "{bookings, plural, one {# Buchung} other {# Buchungen}} und {reservations, plural, one {# Reservierung} other {# Reservierungen}}",
+      "expired": "Zurzeit älter als {days} Tage: {amount}.",
+      "lastRun": "Zuletzt {time}, {count, plural, =0 {nichts entfernt} one {# Name entfernt} other {# Namen entfernt}}.",
+      "runNow": "Jetzt entfernen",
+      "confirmTitle": "Namen jetzt entfernen?",
+      "confirmDescription": "Betroffen sind {amount}. Danach lässt sich dort nicht mehr nachsehen, wer die Artikel bekommen hat.",
+      "done": "{count, plural, =0 {Keine Namen entfernt} one {# Name entfernt} other {# Namen entfernt}}"
     },
     "audit": {
       "title": "Audit-Log",
@@ -215,12 +255,14 @@
     },
     "articles": {
       "title": "Artikel & Buchungen",
-      "description": "Barcodes neuer Artikel und das Rückgängigmachen von Buchungen.",
+      "description": "Barcodes neuer Artikel, das Rückgängigmachen von Buchungen und Links ins Ticketsystem.",
       "prefix": "Barcode-Präfix",
       "prefixHint": "Anfang des Barcodes neuer Artikel, z. B. {example}. Großbuchstaben, Ziffern und Bindestriche. Bestehende Artikel behalten ihren Barcode.",
       "reversalWindow": "Storno-Zeitfenster für Mitarbeiter",
       "reversalWindowHint": "Wie lange Mitarbeiter ihre eigenen Buchungen stornieren dürfen. 0 schaltet es ab. Verwalter können immer stornieren.",
-      "minutes": "Minuten"
+      "minutes": "Minuten",
+      "ticketUrl": "Adresse eines Tickets",
+      "ticketUrlHint": "Macht Ticketnummern in Buchungen und Reservierungen zu Links ins Ticketsystem. {placeholder} steht für die Nummer. Leer bleibt es beim reinen Text."
     },
     "labels": {
       "title": "Etiketten",
@@ -240,9 +282,12 @@
     },
     "notifications": {
       "title": "Benachrichtigungen",
-      "description": "Einmal am Tag bekommen Lagerverwalter mit E-Mail-Adresse eine Liste der Artikel unter Mindestbestand, die noch nicht bestellt sind. An Tagen ohne solche Artikel wird keine Mail verschickt.",
-      "digestTime": "Uhrzeit der täglichen Mail",
-      "digestTimeHint": "Serverzeit (TZ in docker-compose.yml setzen)."
+      "description": "Einmal am Tag verschickt stocca E-Mails: Lagerverwalter bekommen die Artikel unter Mindestbestand, die noch nicht bestellt sind, und wer reserviert hat, eine Erinnerung vor dem Termin. An Tagen ohne Anlass kommt keine Mail.",
+      "digestTime": "Uhrzeit der täglichen Mails",
+      "digestTimeHint": "Serverzeit (TZ in docker-compose.yml setzen).",
+      "reminderDays": "An Reservierungen erinnern",
+      "reminderDaysHint": "So viele Tage vor „Benötigt am“. Hat die Person keine E-Mail-Adresse, bekommen die Lagerverwalter die Mail. 0 schaltet die Erinnerung ab.",
+      "daysBefore": "Tage vorher"
     },
     "api": {
       "title": "REST-API",
@@ -256,7 +301,7 @@
   },
   "mail": {
     "title": "E-Mail-Server",
-    "description": "SMTP-Server für die tägliche Mindestbestands-Mail.",
+    "description": "SMTP-Server für die täglichen E-Mails.",
     "enabled": "E-Mails verschicken",
     "host": "SMTP-Server",
     "port": "Port",
@@ -345,6 +390,7 @@
       "stock_daily_digest": "Täglicher Mindestbestands-Bericht",
       "stocktake_completed": "Inventur abgeschlossen",
       "reservation_created": "Reservierung angelegt",
+      "reservation_due": "Reservierung fällig",
       "reservation_fulfilled": "Reservierung ausgegeben",
       "reservation_cancelled": "Reservierung storniert"
     },
@@ -354,6 +400,7 @@
       "stock_daily_digest": "Einmal am Tag zur Uhrzeit der Bestands-E-Mail, je Lager mit Bestellvorschlägen.",
       "stocktake_completed": "Mit Anzahl der gezählten Artikel und Korrekturen.",
       "reservation_created": "Eine neue Reservierung für einen Rollout.",
+      "reservation_due": "Zur Uhrzeit der täglichen Mails, so viele Tage vor dem Termin wie in den Einstellungen festgelegt.",
       "reservation_fulfilled": "Eine Reservierung wurde komplett entnommen.",
       "reservation_cancelled": "Eine Reservierung wurde storniert."
     },

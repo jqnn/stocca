@@ -262,9 +262,17 @@ describe.skipIf(!url)("REST API and webhooks (database)", () => {
       recipient: "Sales",
     });
 
-    const hook = await db.webhook.findFirstOrThrow({ where: { warehouseId } });
-    expect(hook.lastStatus).toBe(204);
-    expect(hook.lastError).toBeNull();
+    // the result is stored once the receiver has answered
+    await vi.waitFor(
+      async () => {
+        const hook = await db.webhook.findFirstOrThrow({
+          where: { warehouseId },
+        });
+        expect(hook.lastStatus).toBe(204);
+        expect(hook.lastError).toBeNull();
+      },
+      { timeout: 5_000 },
+    );
 
     const journal = await call(
       "GET",

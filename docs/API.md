@@ -53,7 +53,9 @@ Possible `message` values for business rules include:
 
 - `WAREHOUSE_ARCHIVED`, `ARTICLE_INACTIVE`
 - `NOT_REVERSIBLE`, `ALREADY_REVERSED`, `REVERSAL_WINDOW_CLOSED`
-- `KIT_EMPTY`, `RESERVATION_CLOSED`, `RESERVATION_EMPTY`
+- `KIT_EMPTY`
+- `RESERVATION_CLOSED`, `RESERVATION_EMPTY` (nothing left to issue) and
+  `RESERVATION_EXCEEDED` (more than is still reserved)
 
 Negative stock is allowed. The response then contains `negative: true`.
 
@@ -71,9 +73,18 @@ Negative stock is allowed. The response then contains `negative: true`.
 | ------ | -------------------------------------- | ---------------------------------------------------------------------- |
 | GET    | `/warehouses?includeArchived=`         | All warehouses with the caller's `role` and the count below minimum    |
 | GET    | `/warehouses/{id}`                     | One warehouse                                                          |
-| GET    | `/warehouses/{id}/reorder`             | Reorder list with `reserved`, `missing` and `suggestion` (order quantity) |
+| GET    | `/warehouses/{id}/reorder`             | Reorder list (see below)                                               |
 | GET    | `/warehouses/{id}/reservations?status=open\|all` | Reservations                                                 |
 | GET    | `/warehouses/{id}/stocktakes`          | Stocktakes (counting itself is done with a scanner on the website)     |
+
+The reorder list has the articles that are below their minimum
+(`needed: true`) and those with a pending order:
+
+- `reserved`, `missing` (up to the minimum) and `suggestion` (order quantity).
+- `orderedAt` and `orderedQuantity`: the pending order and how much of it has
+  not arrived yet (`null` if no quantity was noted).
+- `transfers`: warehouses with more than their own minimum, largest `surplus`
+  first. `canTransfer` tells whether the caller may book in both warehouses.
 
 ### Articles and stock
 
@@ -83,13 +94,21 @@ Negative stock is allowed. The response then contains `negative: true`.
 | GET    | `/articles/{id}`                             | Article with stock, minimum, target and reserved per warehouse |
 | GET    | `/articles/by-code/{code}?warehouseId=`      | Lookup by barcode, e.g. from a scanner app            |
 | GET    | `/stock?warehouseId=&search=&categoryId=&filter=all\|belowMinimum\|negative` | Stock list |
+| GET    | `/stock?date=YYYY-MM-DD&warehouseId=&search=&categoryId=` | Stock at the end of a past day        |
+
+- `search` finds articles that contain every word, in any of the name, code,
+  manufacturer, manufacturer number, supplier or `compatibleWith` (the devices
+  an article fits, one per line). `/articles?search=m404dn` finds the toner.
+- With `date`, the stock is worked out from the bookings until the end of that
+  day (time zone of the server). Minimums and locations have no history, so
+  these fields and `filter` are not available.
 
 ### Bookings
 
 | Method | Path                     | Description                                                   |
 | ------ | ------------------------ | ------------------------------------------------------------- |
 | GET    | `/bookings`              | Journal, newest first. Filters: `warehouseId`, `articleId`, `userId`, `type`, `stocktakeId`, `reservationId`, `search` (ticket, recipient, comment), `from`, `to` (`YYYY-MM-DD`), `limit` (≤ 200), `cursor` (`nextCursor` of the previous page) |
-| POST   | `/bookings`              | Withdrawal, receipt or initial stock                          |
+| POST   | `/bookings`              | Withdrawal, receipt, return or initial stock                  |
 | POST   | `/bookings/{id}/reverse` | Reverse a booking, body `{ "comment": "…" }` (optional)       |
 | POST   | `/transfers`             | Transfer between warehouses                                   |
 
@@ -108,11 +127,16 @@ Negative stock is allowed. The response then contains `negative: true`.
 }
 ```
 
-- `type`: `WITHDRAWAL`, `RECEIPT` or `INITIAL`. `quantity` is always positive.
+- `type`: `WITHDRAWAL`, `RECEIPT`, `RETURN` or `INITIAL`. `quantity` is always
+  positive.
 - The recipient (`recipientUserId`, or the free text `recipientName`) is only
-  allowed on withdrawals. A user wins over the name.
-- The response has `stockAfter`, `belowMinimum`, `negative` and
-  `belowReserved`.
+  allowed on withdrawals and returns, where it names who brings something back.
+  A user wins over the name.
+- A receipt lowers the open quantity of a pending order and ends the order once
+  everything has arrived. A return does not touch the order.
+- The response has `stockAfter`, `reserved`, `belowMinimum` (the available
+  stock is below the minimum), `negative`, `belowReserved` and, after a
+  receipt, `openOrder` (pieces still on order, or `null`).
 
 `POST /transfers`: `{ "articleId", "fromWarehouseId", "toWarehouseId", "quantity", "comment" }`.
 
@@ -124,7 +148,7 @@ Negative stock is allowed. The response then contains `negative: true`.
 | GET    | `/kits/{id}`                      | Kit with articles and the number of complete kits available per warehouse  |
 | POST   | `/kits/{id}/book`                 | Book `quantity` kits; one booking per article                               |
 
-`POST /kits/{id}/book`: `{ "warehouseId", "type": "WITHDRAWAL" | "RECEIPT", "quantity", "comment", "recipientUserId", "recipientName", "ticket" }`.
+`POST /kits/{id}/book`: `{ "warehouseId", "type": "WITHDRAWAL" | "RECEIPT" | "RETURN", "quantity", "comment", "recipientUserId", "recipientName", "ticket" }`.
 
 ### Reservations
 
@@ -132,8 +156,8 @@ Negative stock is allowed. The response then contains `negative: true`.
 | ------ | ----------------------------- | ------------------------------------------------------------- |
 | GET    | `/reservations/{id}`          | Reservation with articles, stock and availability             |
 | POST   | `/reservations`               | Create (needs STAFF in the warehouse)                         |
-| POST   | `/reservations/{id}/fulfill`  | Issue everything: one withdrawal per article, `{ "comment" }` |
-| POST   | `/reservations/{id}/cancel`   | Cancel                                                        |
+| POST   | `/reservations/{id}/fulfill`  | Issue everything or a part: one withdrawal per article        |
+| POST   | `/reservations/{id}/cancel`   | End it without issuing the rest                               |
 
 `POST /reservations`:
 
@@ -151,6 +175,16 @@ Negative stock is allowed. The response then contains `negative: true`.
 }
 ```
 
+`POST /reservations/{id}/fulfill`:
+`{ "comment", "items": [{ "articleId": 12, "quantity": 1 }] }`.
+
+- Without `items`, everything that is left is issued.
+- The response has the `bookings` and `closed`. The reservation closes once
+  nothing is left; until then the rest stays reserved. The articles of a
+  reservation show the planned `quantity` and what was already `issued`.
+- Ending a partly issued reservation with `/cancel` frees the rest. Its status
+  is then `FULFILLED`; it is `CANCELLED` if nothing was issued.
+
 Reserved stock still counts as stock, but it is no longer available. The
 reorder list orders the missing quantity. Withdrawals of reserved stock are
 allowed, and the response warns with `belowReserved`.
@@ -161,6 +195,10 @@ allowed, and the response warns with `belowReserved`.
 | ------ | ------------------ | ----------------------------------------------- |
 | GET    | `/stocktakes/{id}` | Counts, differences and the uncounted articles  |
 
+In a stocktake that is counted without the stock on record (`blind: true`),
+`stockAtCount`, `currentStock`, `difference` and the `quantity` of uncounted
+articles are `null` until it is completed, except for managers.
+
 ## Webhooks
 
 Administrators configure webhooks under **Webhooks**. A webhook has a URL, a
@@ -169,11 +207,12 @@ format and the events it receives. It can be limited to one warehouse.
 | Event                   | When                                                                |
 | ----------------------- | ------------------------------------------------------------------- |
 | `booking.created`       | Any booking (also from kits, stocktakes, reservations and reversals) |
-| `stock.below_minimum`   | A booking takes the stock from the minimum or above to below it     |
+| `stock.below_minimum`   | A booking takes the stock on hand (including reserved pieces) from the minimum or above to below it |
 | `stock.daily_digest`    | Daily at the digest time, per warehouse with articles below minimum |
 | `stocktake.completed`   | A stocktake was completed                                           |
 | `reservation.created`   | A reservation was created                                           |
-| `reservation.fulfilled` | A reservation was issued                                            |
+| `reservation.due`       | An open reservation is due within the days set for reminders, once, at the digest time |
+| `reservation.fulfilled` | A reservation was issued completely, or ended after a part was issued |
 | `reservation.cancelled` | A reservation was cancelled                                         |
 
 Formats:

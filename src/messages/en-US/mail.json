@@ -3,7 +3,7 @@
     "subject": "{count, plural, one {# article} other {# articles}} below minimum stock",
     "greeting": "Hello {name},",
     "intro": "these articles are below their minimum stock and have not been ordered yet:",
-    "line": "{quantity} of minimum {minimum} {unit}, suggested order: {suggestion}",
+    "line": "{quantity}{reserved, plural, =0 {} other { ({reserved} reserved)}} of minimum {minimum} {unit}, suggested order: {suggestion}",
     "link": "Reorder list: {url}",
     "open": "Open the reorder list",
     "footer": "You receive this email as a warehouse manager in stocca. You can switch it off in your user menu."
@@ -23,7 +23,7 @@
     },
     "digest": {
       "title": "{count, plural, one {# article} other {# articles}} below minimum stock in warehouse {warehouse}",
-      "line": "{code} {name}: {quantity} of minimum {minimum} {unit}, suggested order: {suggestion}"
+      "line": "{code} {name}: {quantity}{reserved, plural, =0 {} other { ({reserved} reserved)}} of minimum {minimum} {unit}, suggested order: {suggestion}"
     },
     "stocktake": {
       "title": "Stocktake completed: {warehouse}",
@@ -31,6 +31,7 @@
     },
     "reservation": {
       "created": "Reservation created: {title}",
+      "due": "Reservation due: {title}",
       "fulfilled": "Reservation issued: {title}",
       "cancelled": "Reservation cancelled: {title}"
     },
@@ -40,6 +41,7 @@
       "stockAfter": "Stock after",
       "user": "Booked by",
       "recipient": "Recipient",
+      "returnedBy": "Returned by",
       "ticket": "Ticket",
       "comment": "Comment",
       "counted": "Counted",
@@ -47,5 +49,14 @@
       "dueDate": "Due",
       "items": "Items"
     }
+  },
+  "reservation": {
+    "subject": "{count, plural, one {Reservation due: {title}} other {# reservations due}}",
+    "greeting": "Hello {name},",
+    "intro": "these reservations are needed soon or already overdue:",
+    "line": "({warehouse}): {due}, {open, plural, =0 {no articles reserved yet} one {# piece left to issue} other {# pieces left to issue}}",
+    "due": "needed on {date}",
+    "overdue": "overdue since {date}",
+    "footer": "You receive this email because you created the reservation or manage its warehouse."
   }
 }

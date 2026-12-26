@@ -19,9 +19,12 @@ import {
 import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import {
+  endReservation,
   fulfillReservation,
   loadReserved,
   openReservation,
+  remainingOf,
+  setReservationItem,
 } from "~/server/reservations";
 import { emitBookingEvents, emitEvent } from "~/server/webhooks";
 
@@ -144,7 +147,7 @@ export const reservationRouter = createTRPCRouter({
         include: {
           ...reservationInclude,
           _count: { select: { items: true } },
-          items: { select: { quantity: true } },
+          items: { select: { quantity: true, issued: true } },
         },
       });
       return {
@@ -152,6 +155,8 @@ export const reservationRouter = createTRPCRouter({
         rows: rows.map(({ items, ...row }) => ({
           ...row,
           pieces: items.reduce((sum, item) => sum + item.quantity, 0),
+          /** Part of the pieces that was already handed out. */
+          issued: items.reduce((sum, item) => sum + item.issued, 0),
         })),
       };
     }),
@@ -166,9 +171,11 @@ export const reservationRouter = createTRPCRouter({
       where: { id: input.id },
       include: {
         ...reservationInclude,
+        _count: { select: { bookings: true } },
         items: {
           select: {
             quantity: true,
+            issued: true,
             article: {
               select: {
                 id: true,
@@ -204,9 +211,11 @@ export const reservationRouter = createTRPCRouter({
       }),
     ]);
     const open = reservation.status === ReservationStatus.OPEN;
+    const { _count, ...fields } = reservation;
     return {
-      ...reservation,
+      ...fields,
       role,
+      hasBookings: _count.bookings > 0,
       canEdit: open && hasWarehouseRole(role, WarehouseRole.STAFF),
       items: reservation.items.map((item) => {
         const stock = stocks.find((row) => row.articleId === item.article.id);
@@ -214,7 +223,7 @@ export const reservationRouter = createTRPCRouter({
         // other open reservations of the article in this warehouse
         const others =
           reserved.of(item.article.id, reservation.warehouseId) -
-          (open ? item.quantity : 0);
+          (open ? remainingOf(item) : 0);
         return {
           ...item,
           stock: quantity,
@@ -272,13 +281,21 @@ export const reservationRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       await openForStaff(ctx, input.id);
       const recipient = await recipientOf(ctx.db, input);
+      const dueDate = dueDateOf(input.dueDate);
+      const before = await ctx.db.reservation.findUniqueOrThrow({
+        where: { id: input.id },
+        select: { dueDate: true },
+      });
+      const moved = before.dueDate?.getTime() !== dueDate?.getTime();
       return ctx.db.reservation.update({
         where: { id: input.id },
         data: {
           title: input.title,
           ...recipient,
-          dueDate: dueDateOf(input.dueDate),
+          dueDate,
           comment: input.comment,
+          // the new day gets its own reminder
+          ...(moved && { remindedAt: null }),
         },
         select: { id: true },
       });
@@ -289,24 +306,7 @@ export const reservationRouter = createTRPCRouter({
     .input(setReservationItemInput)
     .mutation(async ({ ctx, input }) => {
       await openForStaff(ctx, input.reservationId);
-      const key = {
-        reservationId: input.reservationId,
-        articleId: input.articleId,
-      };
-      if (input.quantity === 0) {
-        await ctx.db.reservationItem.deleteMany({ where: key });
-        return { ok: true };
-      }
-      const article = await ctx.db.article.findUnique({
-        where: { id: input.articleId },
-        select: { id: true },
-      });
-      if (!article) throw new TRPCError({ code: "NOT_FOUND" });
-      await ctx.db.reservationItem.upsert({
-        where: { reservationId_articleId: key },
-        create: { ...key, quantity: input.quantity },
-        update: { quantity: input.quantity },
-      });
+      await setReservationItem(ctx.db, input);
       return { ok: true };
     }),
 
@@ -320,47 +320,57 @@ export const reservationRouter = createTRPCRouter({
       return { ok: true };
     }),
 
-  /** Books the articles as withdrawals to the recipient and closes it. */
+  /**
+   * Books articles as withdrawals to the recipient: the given pieces, or
+   * everything that is left. The last part closes the reservation.
+   */
   fulfill: protectedProcedure
     .input(fulfillReservationInput)
     .mutation(async ({ ctx, input }) => {
       const reservation = await openForStaff(ctx, input.id);
-      const results = await fulfillReservation(ctx.db, {
-        id: input.id,
-        comment: input.comment,
+      const { bookings, closed } = await fulfillReservation(ctx.db, {
+        ...input,
         userId: ctx.user.id,
       });
-      emitBookingEvents(ctx.db, results);
-      emitEvent(ctx.db, "reservation.fulfilled", {
+      emitBookingEvents(ctx.db, bookings);
+      if (closed) await emitFulfilled(ctx.db, reservation);
+      return { bookings: bookings.length, closed };
+    }),
+
+  /** Ends the reservation and frees what was not issued. */
+  cancel: protectedProcedure.input(idInput).mutation(async ({ ctx, input }) => {
+    const reservation = await openForStaff(ctx, input.id);
+    const status = await endReservation(ctx.db, {
+      id: input.id,
+      userId: ctx.user.id,
+    });
+    if (status === ReservationStatus.FULFILLED) {
+      await emitFulfilled(ctx.db, reservation);
+    } else {
+      emitEvent(ctx.db, "reservation.cancelled", {
         reservationId: input.id,
         warehouseId: reservation.warehouseId,
         title: reservation.title,
-        bookings: results.map((booking) => booking.id),
-      });
-      return { bookings: results.length };
-    }),
-
-  cancel: protectedProcedure.input(idInput).mutation(async ({ ctx, input }) => {
-    const reservation = await openForStaff(ctx, input.id);
-    const { count } = await ctx.db.reservation.updateMany({
-      where: { id: input.id, status: ReservationStatus.OPEN },
-      data: {
-        status: ReservationStatus.CANCELLED,
-        closedAt: new Date(),
-        closedById: ctx.user.id,
-      },
-    });
-    if (count === 0) {
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: INVENTORY_ERRORS.RESERVATION_CLOSED,
       });
     }
-    emitEvent(ctx.db, "reservation.cancelled", {
-      reservationId: input.id,
-      warehouseId: reservation.warehouseId,
-      title: reservation.title,
-    });
-    return { ok: true };
+    return { ok: true, status };
   }),
 });
+
+/** Reports the closed reservation with the bookings of all its parts. */
+async function emitFulfilled(
+  db: Db,
+  reservation: { id: number; warehouseId: number; title: string },
+) {
+  const bookings = await db.booking.findMany({
+    where: { reservationId: reservation.id },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  emitEvent(db, "reservation.fulfilled", {
+    reservationId: reservation.id,
+    warehouseId: reservation.warehouseId,
+    title: reservation.title,
+    bookings: bookings.map((booking) => booking.id),
+  });
+}

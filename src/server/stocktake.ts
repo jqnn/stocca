@@ -6,6 +6,7 @@
  */
 import { BookingType, StocktakeStatus } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
+import type { db as appDb } from "~/server/db";
 import { INVENTORY_ERRORS } from "~/lib/inventory-errors";
 import {
   assertBookable,
@@ -26,11 +27,12 @@ export async function openStocktake(
     stocktake: {
       findUnique(args: {
         where: { id: number };
-        select: { id: true; warehouseId: true; status: true };
+        select: { id: true; warehouseId: true; status: true; blind: true };
       }): Promise<{
         id: number;
         warehouseId: number;
         status: StocktakeStatus;
+        blind: boolean;
       } | null>;
     };
   },
@@ -38,7 +40,7 @@ export async function openStocktake(
 ) {
   const stocktake = await tx.stocktake.findUnique({
     where: { id },
-    select: { id: true, warehouseId: true, status: true },
+    select: { id: true, warehouseId: true, status: true, blind: true },
   });
   if (!stocktake) throw new TRPCError({ code: "NOT_FOUND" });
   if (stocktake.status !== StocktakeStatus.OPEN) {
@@ -47,10 +49,100 @@ export async function openStocktake(
   return stocktake;
 }
 
+const shelfOrder = new Intl.Collator("de", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+type Placed = { location: string | null; article: { name: string } };
+
+/** Along the shelves ("Shelf 2" before "Shelf 10"), unknown places last. */
+export function byLocation(a: Placed, b: Placed) {
+  if ((a.location === null) !== (b.location === null)) {
+    return a.location === null ? 1 : -1;
+  }
+  return (
+    shelfOrder.compare(a.location ?? "", b.location ?? "") ||
+    shelfOrder.compare(a.article.name, b.article.name)
+  );
+}
+
+const countedArticleSelect = {
+  id: true,
+  code: true,
+  name: true,
+  unit: true,
+  active: true,
+} as const;
+
+/**
+ * The counts of a stocktake, the last one first, and while it is open the
+ * articles with stock that nobody counted yet, along the shelves.
+ */
+export async function loadCounts(
+  db: Pick<typeof appDb, "stocktakeItem" | "stock">,
+  stocktake: { id: number; warehouseId: number; status: StocktakeStatus },
+) {
+  const [items, stocks] = await Promise.all([
+    db.stocktakeItem.findMany({
+      where: { stocktakeId: stocktake.id },
+      orderBy: { updatedAt: "desc" },
+      select: {
+        counted: true,
+        stockAtCount: true,
+        updatedAt: true,
+        countedBy: {
+          select: { id: true, userName: true, displayName: true },
+        },
+        article: { select: countedArticleSelect },
+      },
+    }),
+    db.stock.findMany({
+      where: { warehouseId: stocktake.warehouseId },
+      select: {
+        articleId: true,
+        quantity: true,
+        location: true,
+        article: { select: countedArticleSelect },
+      },
+    }),
+  ]);
+  const stockOf = new Map(stocks.map((stock) => [stock.articleId, stock]));
+  const countedIds = new Set(items.map((item) => item.article.id));
+  return {
+    items: items.map((item) => ({
+      ...item,
+      location: stockOf.get(item.article.id)?.location ?? null,
+      currentStock: stockOf.get(item.article.id)?.quantity ?? 0,
+      difference: item.counted - item.stockAtCount,
+    })),
+    uncounted:
+      stocktake.status === StocktakeStatus.OPEN
+        ? stocks
+            .filter(
+              (stock) =>
+                stock.quantity !== 0 && !countedIds.has(stock.articleId),
+            )
+            .map(({ article, quantity, location }) => ({
+              article,
+              quantity,
+              location,
+            }))
+            .sort(byLocation)
+        : [],
+  };
+}
+
 /** Starts a stocktake; only one per warehouse may be open. */
 export function startStocktake(
   db: Db,
-  input: { warehouseId: number; comment: string | null; userId: number },
+  input: {
+    warehouseId: number;
+    comment: string | null;
+    /** Staff count without seeing the stock of the system. */
+    blind?: boolean;
+    userId: number;
+  },
 ) {
   return inTransaction(db, async (tx) => {
     const warehouse = await tx.warehouse.findUnique({
@@ -74,6 +166,7 @@ export function startStocktake(
       data: {
         warehouseId: input.warehouseId,
         comment: input.comment,
+        blind: input.blind ?? false,
         createdById: input.userId,
       },
       select: { id: true, warehouseId: true },

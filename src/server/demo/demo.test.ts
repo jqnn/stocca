@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { nextDemoResetAt, parseDemoConfig } from "./config";
-import { DEMO_ARTICLES, DEMO_USERS } from "./data";
+import { DEMO_ARTICLES, DEMO_USERS, DEMO_WITHDRAWAL_NOTES } from "./data";
 import { planDemoData } from "./plan";
+import { compatibleDevices } from "~/lib/article-search";
+import { needsReorder, surplusOf } from "~/lib/reorder";
+import { DEFAULT_SETTINGS, settingsSchema } from "~/lib/settings";
+import { ticketUrl } from "~/lib/ticket-url";
 import { articleInput } from "~/lib/validators";
 
 describe("parseDemoConfig", () => {
@@ -142,6 +146,184 @@ describe("demo data", () => {
     expect(low.length).toBeGreaterThan(0);
     expect(low.some((stock) => stock.orderedQuantity)).toBe(true);
     expect(low.some((stock) => !stock.orderedQuantity)).toBe(true);
+  });
+
+  it("offers the surplus of another warehouse before ordering", () => {
+    const [plan] = plans;
+    const warehouseOf = new Map(
+      plan!.reservations.map((row) => [row.id, row.warehouseId]),
+    );
+    const states = plan!.stocks.map((stock) => ({
+      articleId: stock.articleId,
+      warehouseId: stock.warehouseId,
+      quantity: stock.quantity!,
+      minQuantity: stock.minQuantity!,
+      targetQuantity: stock.targetQuantity!,
+      reserved: plan!.reservationItems
+        .filter(
+          (item) =>
+            item.articleId === stock.articleId &&
+            warehouseOf.get(item.reservationId) === stock.warehouseId,
+        )
+        .reduce((sum, item) => sum + item.quantity - (item.issued ?? 0), 0),
+    }));
+    const short = states.filter(needsReorder);
+    expect(
+      short.some((state) =>
+        states.some(
+          (other) =>
+            other.articleId === state.articleId &&
+            other.warehouseId !== state.warehouseId &&
+            surplusOf(other) > 0,
+        ),
+      ),
+    ).toBe(true);
+    // and something is only short because part of it is reserved
+    expect(short.some((state) => state.quantity >= state.minQuantity)).toBe(
+      true,
+    );
+  });
+
+  it("waits for the rest of a partial delivery", () => {
+    const [plan] = plans;
+    const receipt = plan!.bookings.find((booking) => booking.orderedAt);
+    expect(receipt).toMatchObject({
+      type: "RECEIPT",
+      orderedQuantity: receipt!.quantity,
+    });
+    const stock = plan!.stocks.find(
+      (row) =>
+        row.articleId === receipt!.articleId &&
+        row.warehouseId === receipt!.warehouseId,
+    );
+    // the same order is still open
+    expect(stock!.orderedAt).toEqual(receipt!.orderedAt);
+    expect(stock!.orderedQuantity).toBeGreaterThan(0);
+    expect(receipt!.createdAt.getTime()).toBeGreaterThan(
+      (receipt!.orderedAt as Date).getTime(),
+    );
+  });
+
+  it("takes something back", () => {
+    const [plan] = plans;
+    const returned = plan!.bookings.find((row) => row.type === "RETURN");
+    expect(returned!.quantity).toBeGreaterThan(0);
+    expect(returned!.recipientName).toBeTruthy();
+    expect(returned!.ticket).toBeTruthy();
+  });
+
+  it("has handed out part of a reservation that is due soon", () => {
+    const [plan] = plans;
+    const partly = plan!.reservationItems.filter((item) => item.issued);
+    expect(partly.length).toBeGreaterThan(0);
+    for (const item of partly) {
+      const reservation = plan!.reservations.find(
+        (row) => row.id === item.reservationId,
+      )!;
+      const issues = plan!.bookings.filter(
+        (booking) =>
+          booking.reservationId === item.reservationId &&
+          booking.articleId === item.articleId,
+      );
+      expect(issues.reduce((sum, row) => sum - row.quantity, 0)).toBe(
+        item.issued,
+      );
+      for (const issue of issues) {
+        expect(issue).toMatchObject({
+          type: "WITHDRAWAL",
+          warehouseId: reservation.warehouseId,
+          recipientName: reservation.recipientName,
+          ticket: reservation.ticket,
+        });
+        expect(issue.createdAt.getTime()).toBeGreaterThan(
+          (reservation.createdAt as Date).getTime(),
+        );
+      }
+      const days =
+        ((reservation.dueDate as Date).getTime() - now.getTime()) /
+        (24 * 60 * 60_000);
+      expect(days).toBeLessThanOrEqual(
+        DEFAULT_SETTINGS.reservationReminderDays,
+      );
+    }
+    const open = plan!.reservationItems.filter(
+      (item) =>
+        item.reservationId === partly[0]!.reservationId &&
+        item.quantity > (item.issued ?? 0),
+    );
+    expect(open.length).toBeGreaterThan(0);
+  });
+
+  it("has a completed stocktake that booked its differences", () => {
+    const [plan] = plans;
+    const [stocktake] = plan!.stocktakes;
+    expect(stocktake).toMatchObject({ status: "COMPLETED" });
+    const items = plan!.stocktakeItems.filter(
+      (item) => item.stocktakeId === stocktake!.id,
+    );
+    const adjustments = plan!.bookings.filter(
+      (booking) => booking.stocktakeId === stocktake!.id,
+    );
+    expect(adjustments.length).toBeGreaterThan(0);
+    expect(items.map((item) => item.articleId).sort()).toEqual(
+      plan!.stocks
+        .filter((stock) => stock.warehouseId === stocktake!.warehouseId)
+        .map((stock) => stock.articleId)
+        .sort(),
+    );
+    for (const item of items) {
+      const before = plan!.bookings
+        .filter(
+          (booking) =>
+            booking.articleId === item.articleId &&
+            booking.warehouseId === stocktake!.warehouseId &&
+            booking.createdAt < (item.updatedAt as Date),
+        )
+        .reduce((sum, booking) => sum + booking.quantity, 0);
+      expect(item.stockAtCount).toBe(before);
+      const booked = adjustments.find(
+        (row) => row.articleId === item.articleId,
+      );
+      expect(item.counted - item.stockAtCount).toBe(booked?.quantity ?? 0);
+    }
+  });
+
+  it("names the devices that toner and ink fit", () => {
+    const [plan] = plans;
+    const devicesOf = (index: number) =>
+      compatibleDevices(plan!.articles[index]!.compatibleWith ?? null);
+    DEMO_ARTICLES.forEach((article, index) => {
+      if (article.category !== "printing") return;
+      expect(devicesOf(index).length, article.key).toBeGreaterThan(0);
+    });
+    const toner = DEMO_ARTICLES.findIndex((article) => article.key === "toner");
+    expect(devicesOf(toner)).toContain("HP LaserJet Pro M404dn");
+  });
+
+  it("uses every sample note, with recipients and linked tickets", () => {
+    const [plan] = plans;
+    const withdrawals = plan!.bookings.filter(
+      (booking) => booking.type === "WITHDRAWAL" && !booking.reservationId,
+    );
+    for (const note of DEMO_WITHDRAWAL_NOTES) {
+      const used = withdrawals.some(
+        (booking) =>
+          (booking.comment ?? undefined) === note.comment?.[0] &&
+          (booking.recipientName ?? undefined) === note.recipient?.[0] &&
+          (booking.ticket ?? undefined) === note.ticket,
+      );
+      expect(used, JSON.stringify(note)).toBe(true);
+    }
+
+    const settings = settingsSchema
+      .partial()
+      .strict()
+      .parse(
+        Object.fromEntries(plan!.settings.map((row) => [row.key, row.value])),
+      );
+    // links only point to the reserved example domain
+    const url = ticketUrl(settings.ticketUrlTemplate!, "INC-4711");
+    expect(new URL(url!).hostname).toBe("example.com");
   });
 
   it("creates articles that pass the API validation", () => {

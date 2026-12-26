@@ -29,6 +29,7 @@ import { FormDialog, FormSubmitError } from "~/components/forms/form-dialog";
 import { TextField } from "~/components/forms/text-field";
 import { StatusPill } from "~/components/inventory/format";
 import { WarehouseSelect } from "~/components/inventory/warehouse-select";
+import { TicketNumber } from "~/components/inventory/ticket-number";
 import { useActiveWarehouse } from "~/components/inventory/use-active-warehouse";
 import { inventoryErrorMessage } from "~/components/inventory/errors";
 import {
@@ -37,6 +38,7 @@ import {
   recipientPayload,
   type RecipientValue,
 } from "~/components/inventory/recipient-input";
+import { localDate } from "~/lib/local-day";
 import { hasWarehouseRole } from "~/lib/warehouse-roles";
 import { COMMENT_MAX, TICKET_MAX, VARCHAR_MAX } from "~/lib/validators/limits";
 
@@ -68,10 +70,7 @@ export function dayOf(date: Date | null) {
 
 /** Whether a due date (midnight UTC) lies before today. */
 export function isOverdue(date: Date | null) {
-  if (!date) return false;
-  const today = new Date();
-  const local = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  return dayOf(date) < local;
+  return date !== null && dayOf(date) < localDate(new Date());
 }
 
 export function recipientLabel(row: {
@@ -221,7 +220,11 @@ export function ReservationsView() {
                           className="max-w-40 truncate font-mono text-xs"
                           title={row.ticket ?? undefined}
                         >
-                          {row.ticket ?? <Missing />}
+                          {row.ticket ? (
+                            <TicketNumber ticket={row.ticket} />
+                          ) : (
+                            <Missing />
+                          )}
                         </TableCell>
                         <TableCell
                           className={
@@ -238,10 +241,16 @@ export function ReservationsView() {
                           )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {t("inventory.reservations.piecesCount", {
-                            pieces: row.pieces,
-                            articles: row._count.items,
-                          })}
+                          {row.issued > 0 && row.issued < row.pieces
+                            ? t("inventory.reservations.piecesIssued", {
+                                issued: row.issued,
+                                pieces: row.pieces,
+                                articles: row._count.items,
+                              })
+                            : t("inventory.reservations.piecesCount", {
+                                pieces: row.pieces,
+                                articles: row._count.items,
+                              })}
                         </TableCell>
                         <TableCell>
                           <ReservationStatusPill status={row.status} />

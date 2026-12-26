@@ -6,6 +6,7 @@ import { IconSearch } from "@tabler/icons-react";
 import type { Unit } from "@prisma/client";
 import { api } from "~/trpc/react";
 import { Input } from "~/components/ui/input";
+import { MatchedDevice } from "~/components/inventory/matched-device";
 import { useDebounced } from "~/hooks/use-debounced";
 import { cn } from "~/lib/utils";
 
@@ -20,9 +21,9 @@ export type PickedArticle = {
 const MAX_RESULTS = 10;
 
 /**
- * Searches the active articles by name, barcode or manufacturer and hands
- * the chosen one to `onPick`. The input clears afterwards, ready for the
- * next article.
+ * Searches the active articles by name, barcode, manufacturer or the devices
+ * they fit and hands the chosen one to `onPick`. The input clears afterwards,
+ * ready for the next article.
  */
 export function ArticlePicker({
   onPick,
@@ -128,7 +129,10 @@ export function ArticlePicker({
               index === active && "bg-secondary",
             )}
           >
-            <span className="min-w-0 flex-1 truncate">{article.name}</span>
+            <span className="min-w-0 flex-1 truncate">
+              {article.name}
+              <MatchedDevice article={article} search={query} />
+            </span>
             <span className="text-muted-foreground font-mono text-[11px]">
               {article.code}
             </span>

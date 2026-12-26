@@ -24,6 +24,14 @@
     "title": "Gespeichert",
     "message": "Die E-Mail-Adresse wurde aktualisiert."
   },
+  "resetPassword": {
+    "action": "Passwort zurücksetzen",
+    "self": "Dein eigenes Passwort änderst du im Benutzermenü"
+  },
+  "passwordReset": {
+    "title": "Passwort zurückgesetzt",
+    "message": "Teile {user} das neue Passwort auf einem sicheren Weg mit. Im Benutzermenü lässt es sich ändern."
+  },
   "status": {
     "label": "Status",
     "active": "Aktiv",

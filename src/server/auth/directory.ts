@@ -133,6 +133,17 @@ function startTlsOptions(host: string): ConnectionOptions {
   return isIP(host) ? { host } : { host, servername: host };
 }
 
+/** Encrypts the connection; an error with an LDAP code is a refusal. */
+async function startTLS(client: Client, host: string) {
+  try {
+    await client.startTLS(startTlsOptions(host));
+  } catch (error) {
+    const { code, message } = readError(error);
+    if (typeof code !== "number") throw error;
+    throw Object.assign(new Error(message), { code: "STARTTLS_REFUSED" });
+  }
+}
+
 async function safeUnbind(client: Client) {
   try {
     await client.unbind();
@@ -218,32 +229,42 @@ function prepare(authMethod: DirectoryAuthMethod) {
   };
 }
 
+type DirectoryConfig = NonNullable<ReturnType<typeof prepare>>;
+
+/** Connects to one controller and binds the service account, or throws. */
+async function bindServiceAccount(
+  config: DirectoryConfig,
+  endpoint: DirectoryEndpoint,
+) {
+  const client = new Client({
+    url: endpoint.url,
+    timeout: OPERATION_TIMEOUT_MS,
+    connectTimeout: CONNECT_TIMEOUT_MS,
+  });
+  try {
+    if (endpoint.startTLS) await startTLS(client, endpoint.host);
+    await client.bind(config.serviceUser, config.method.password);
+    return client;
+  } catch (error) {
+    await safeUnbind(client);
+    throw error;
+  }
+}
+
 /**
  * Connects to the first reachable controller and binds the service account.
  * Returns null when no controller accepted the connection.
  */
-async function connectServiceAccount(
-  config: NonNullable<ReturnType<typeof prepare>>,
-) {
+async function connectServiceAccount(config: DirectoryConfig) {
   for (const endpoint of config.endpoints) {
-    const client = new Client({
-      url: endpoint.url,
-      timeout: OPERATION_TIMEOUT_MS,
-      connectTimeout: CONNECT_TIMEOUT_MS,
-    });
     try {
-      if (endpoint.startTLS) {
-        await client.startTLS(startTlsOptions(endpoint.host));
-      }
-      await client.bind(config.serviceUser, config.method.password);
-      return { client, endpoint };
+      return { client: await bindServiceAccount(config, endpoint), endpoint };
     } catch (error) {
       // Connection or service-account problem: try the next controller.
       console.error(
         `${config.tag} Could not connect/bind service account to ${endpoint.url}:`,
         error instanceof Error ? error.message : error,
       );
-      await safeUnbind(client);
     }
   }
   return null;
@@ -327,6 +348,100 @@ export function buildListFilter(
   return `(${uidAttribute}=*)`;
 }
 
+/** Where the user sync looks for accounts; an empty usersDN is "not set". */
+function usersBase(method: ValidDirectoryMethod & { usersDN?: string | null }) {
+  return method.usersDN?.trim() || method.baseDN; // eslint-disable-line @typescript-eslint/prefer-nullish-coalescing
+}
+
+/** Why nobody could sign in through a controller. */
+export type DirectoryProblem =
+  | "unreachable"
+  | "encryption"
+  | "encryptionRequired"
+  | "credentials"
+  | "baseDN"
+  | "noUsers"
+  | "other";
+
+export type DirectoryCheck = {
+  /** The controller, e.g. "ldaps://dc1.example.com:636". */
+  url: string;
+  problem: DirectoryProblem | null;
+  /** What the server or the network said, for the administrator. */
+  detail: string | null;
+};
+
+/** `code` is a number for LDAP results and a string for network errors. */
+function readError(error: unknown) {
+  const { code } = error as { code?: number | string };
+  const text = (error instanceof Error ? error.message : String(error))
+    // Active Directory ends its messages with a NUL character
+    .replace(/\p{Cc}+/gu, " ")
+    .trim();
+  // some servers send no text, then ldapts knows no more than the code
+  const bare = error instanceof Error && text.startsWith("Code: ");
+  return { code, message: bare ? `${error.name}, ${text}` : text };
+}
+
+function problemOf({ code, message }: ReturnType<typeof readError>) {
+  // LDAP result codes: invalidCredentials, noSuchObject, invalidDNSyntax,
+  // strongerAuthRequired (Active Directory), confidentialityRequired
+  if (code === 49) return "credentials";
+  if (code === 32 || code === 34) return "baseDN";
+  if (code === 8 || code === 13) return "encryptionRequired";
+  if (typeof code === "string") {
+    return /CERT|SIGNATURE|SSL|TLS/.test(code) ? "encryption" : "unreachable";
+  }
+  // ldapts reports its own timeouts without a code
+  return /timeout|timed out/i.test(message) ? "unreachable" : "other";
+}
+
+/**
+ * Tries every controller the way a sign-in uses it: connect, bind the
+ * service account and look for users. Never throws; the list is empty if
+ * the configuration is incomplete.
+ */
+export async function testDirectory(
+  authMethod: DirectoryAuthMethod & { usersDN?: string | null },
+): Promise<DirectoryCheck[]> {
+  const config = prepare(authMethod);
+  if (!config) return [];
+  // sign-ins search below the first, the user sync below the second
+  const bases = new Set([config.method.baseDN, usersBase(config.method)]);
+
+  return Promise.all(
+    config.endpoints.map(async (endpoint): Promise<DirectoryCheck> => {
+      const { url } = endpoint;
+      let client: Client | null = null;
+      try {
+        client = await bindServiceAccount(config, endpoint);
+        for (const base of bases) {
+          const { searchEntries } = await client.search(base, {
+            scope: "sub",
+            filter: buildListFilter(authMethod, config.uidAttribute),
+            attributes: [config.uidAttribute],
+            sizeLimit: 1,
+          });
+          if (searchEntries.length === 0) {
+            return { url, problem: "noUsers", detail: base };
+          }
+        }
+        return { url, problem: null, detail: null };
+      } catch (error) {
+        const reason = readError(error);
+        return {
+          url,
+          problem: problemOf(reason),
+          // e.g. two refused addresses of one name are an error without text
+          detail: reason.message || String(reason.code ?? "") || null,
+        };
+      } finally {
+        if (client) await safeUnbind(client);
+      }
+    }),
+  );
+}
+
 /**
  * Lists the accounts of a directory (below `usersDN`, else `baseDN`) for the
  * user sync. Throws with a readable message when the directory cannot be
@@ -343,9 +458,7 @@ export async function listDirectoryUsers(
   const { client } = connection;
 
   try {
-    // an empty usersDN means "not set"
-    const base = authMethod.usersDN?.trim() || config.method.baseDN; // eslint-disable-line @typescript-eslint/prefer-nullish-coalescing
-    const { searchEntries } = await client.search(base, {
+    const { searchEntries } = await client.search(usersBase(config.method), {
       scope: "sub",
       filter: buildListFilter(authMethod, config.uidAttribute),
       attributes: [config.uidAttribute, ...PROFILE_ATTRIBUTES],

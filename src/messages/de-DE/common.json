@@ -82,6 +82,7 @@
   "bookingTypes": {
     "WITHDRAWAL": "Entnahme",
     "RECEIPT": "Zugang",
+    "RETURN": "Rückgabe",
     "TRANSFER_OUT": "Umbuchung aus",
     "TRANSFER_IN": "Umbuchung ein",
     "INITIAL": "Anfangsbestand",

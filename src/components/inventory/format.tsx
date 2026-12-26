@@ -4,26 +4,38 @@ import type { BookingType, Unit } from "@prisma/client";
 import { useFormatter, useTranslations } from "next-intl";
 import { cn } from "~/lib/utils";
 
-/** Quantity with its unit; red when negative, amber below the minimum. */
+/**
+ * Quantity with its unit; red when negative, amber when the part that is not
+ * reserved is below the minimum. Hovering tells how much is reserved, because
+ * "4" can be too little for a minimum of 3.
+ */
 export function Quantity({
   value,
   unit,
   minQuantity = 0,
+  reserved = 0,
   signed = false,
   className,
 }: {
   value: number;
   unit?: Unit;
   minQuantity?: number;
+  /** Part of `value` held by open reservations. */
+  reserved?: number;
   /** Shows a leading + for positive changes (journal). */
   signed?: boolean;
   className?: string;
 }) {
-  const t = useTranslations("common.units");
+  const t = useTranslations();
   const format = useFormatter();
-  const below = minQuantity > 0 && value < minQuantity;
+  const below = minQuantity > 0 && value - reserved < minQuantity;
   return (
     <span
+      title={
+        reserved > 0
+          ? t("inventory.scan.reservedShort", { reserved })
+          : undefined
+      }
       className={cn(
         "tabular-nums",
         value < 0 && !signed && "text-destructive font-medium",
@@ -37,9 +49,34 @@ export function Quantity({
       {format.number(value)}
       {unit && (
         <span className="text-muted-foreground ml-1 font-normal">
-          {t(unit)}
+          {t(`common.units.${unit}`)}
         </span>
       )}
+    </span>
+  );
+}
+
+/**
+ * How much of a quantity is reserved; nothing without reservations. Wraps in
+ * a narrow table instead of making it wider.
+ */
+export function ReservedNote({
+  reserved = 0,
+  className,
+}: {
+  reserved?: number;
+  className?: string;
+}) {
+  const t = useTranslations("inventory.scan");
+  if (reserved <= 0) return null;
+  return (
+    <span
+      className={cn(
+        "text-muted-foreground text-xs whitespace-normal",
+        className,
+      )}
+    >
+      {t("reservedShort", { reserved })}
     </span>
   );
 }
@@ -59,6 +96,7 @@ export function CompactNumber({ value }: { value: number }) {
 const TYPE_STYLES: Record<BookingType, string> = {
   WITHDRAWAL: "bg-red-500/10 text-red-700 dark:text-red-400",
   RECEIPT: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  RETURN: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400",
   TRANSFER_OUT: "bg-sky-500/10 text-sky-700 dark:text-sky-400",
   TRANSFER_IN: "bg-sky-500/10 text-sky-700 dark:text-sky-400",
   INITIAL: "bg-violet-500/10 text-violet-700 dark:text-violet-400",

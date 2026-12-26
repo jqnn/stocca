@@ -32,6 +32,7 @@ type StockRow = Article["stocks"][number];
 export type StockAction =
   | "WITHDRAWAL"
   | "RECEIPT"
+  | "RETURN"
   | "INITIAL"
   | "TRANSFER"
   | "ADJUST"
@@ -74,6 +75,7 @@ export function StockActionDialog({
   switch (action) {
     case "WITHDRAWAL":
     case "RECEIPT":
+    case "RETURN":
     case "INITIAL":
       return <BookDialog {...props} type={action} />;
     case "TRANSFER":
@@ -100,11 +102,13 @@ function BookDialog({
   setOpen,
   onDone,
   type,
-}: DialogProps & { type: "WITHDRAWAL" | "RECEIPT" | "INITIAL" }) {
+}: DialogProps & { type: "WITHDRAWAL" | "RECEIPT" | "RETURN" | "INITIAL" }) {
   const t = useTranslations();
   const rethrow = useRethrow();
   const book = api.booking.book.useMutation();
   const unit = t(`common.units.${article.unit}`);
+  // who took it or brought it back
+  const hasPerson = type === "WITHDRAWAL" || type === "RETURN";
 
   return (
     <FormDialog
@@ -133,7 +137,7 @@ function BookDialog({
             warehouseId: row.warehouseId,
             quantity: values.quantity,
             comment: values.comment || null,
-            ...(type === "WITHDRAWAL" && {
+            ...(hasPerson && {
               ...recipientPayload(values.recipient),
               ticket: values.ticket || null,
             }),
@@ -143,9 +147,13 @@ function BookDialog({
           quantity: result.stockAfter,
           unit,
         });
-        if (result.negative) toast.error(message);
-        else if (result.belowMinimum) toast.warning(message);
-        else toast.success(message);
+        // the rest of a partial delivery
+        const description = result.openOrder
+          ? t("inventory.scan.openOrder", { quantity: result.openOrder, unit })
+          : undefined;
+        if (result.negative) toast.error(message, { description });
+        else if (result.belowMinimum) toast.warning(message, { description });
+        else toast.success(message, { description });
         onDone();
         setOpen(false);
       }}
@@ -160,12 +168,16 @@ function BookDialog({
             min={1}
             max={QUANTITY_MAX}
           />
-          {type === "WITHDRAWAL" && (
+          {hasPerson && (
             <>
               <RecipientField
                 control={control}
                 name="recipient"
-                label={t("inventory.recipient.label")}
+                label={t(
+                  type === "RETURN"
+                    ? "inventory.recipient.returnLabel"
+                    : "inventory.recipient.label",
+                )}
                 description={t("inventory.recipient.hint")}
               />
               <TextField
