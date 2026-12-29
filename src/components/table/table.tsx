@@ -5,7 +5,7 @@ import * as React from "react";
 
 import { Missing } from "~/components/states/missing";
 import { cn } from "~/lib/utils";
-import type { ColumnDef, Row } from "@tanstack/react-table";
+import type { TableCellContext, TableColumn } from "~/components/table/columns";
 import Link from "next/link";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
@@ -112,16 +112,16 @@ interface RowData {
   id: number;
 }
 
-function textColumn<TData extends RowData, TKey extends keyof TData>(
+function textColumn<TData extends RowData, TKey extends keyof TData & string>(
   accessorKey: TKey,
   headerText: string,
   formatter?: ((value: TData[TKey]) => string | ReactNode) | null,
   href?: string | null,
-): ColumnDef<TData> {
+): TableColumn<TData> {
   return {
-    accessorKey: accessorKey as string,
+    id: accessorKey,
     header: () => <div>{headerText}</div>,
-    cell: ({ row }: { row: Row<TData> }) => {
+    cell: ({ row }: TableCellContext<TData>) => {
       const value = row.original[accessorKey];
       if (value === undefined || value === null || value === "") {
         return <Missing />;
@@ -159,11 +159,11 @@ function dataColumn<TData extends RowData>(
   headerText: string,
   formatter?: ((value: TData) => string | ReactNode) | null,
   href?: string | null,
-): ColumnDef<TData> {
+): TableColumn<TData> {
   return {
-    accessorKey: "custom",
+    id: headerText,
     header: () => <div>{headerText}</div>,
-    cell: ({ row }: { row: Row<TData> }) => {
+    cell: ({ row }: TableCellContext<TData>) => {
       const formattedValue = formatter
         ? formatter(row.original)
         : String(row.original.id);

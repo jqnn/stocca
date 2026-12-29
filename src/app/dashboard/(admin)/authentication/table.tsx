@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { type ColumnDef } from "@tanstack/react-table";
 
 import { api, type RouterOutputs } from "~/trpc/react";
 import { IconPlugConnected } from "@tabler/icons-react";
@@ -11,6 +10,7 @@ import TestAuthenticationMethodDialog from "~/app/dashboard/(admin)/authenticati
 import { Button } from "~/components/ui/button";
 import { DataTable } from "~/components/table/data-table";
 import { ConfirmDeleteDialog } from "~/components/dialogs/delete-dialog";
+import type { TableColumn } from "~/components/table/columns";
 import { textColumn, dataColumn } from "~/components/table/table";
 import TableActions from "~/components/table/table-actions";
 import { useTranslations } from "next-intl";
@@ -30,7 +30,7 @@ export default function AuthenticationMethodsTable() {
   const methods = api.authMethod.findAll.useQuery();
   const deleteMutation = api.authMethod.delete.useMutation();
 
-  const columns = React.useMemo<ColumnDef<AuthMethodRow>[]>(
+  const columns = React.useMemo<TableColumn<AuthMethodRow>[]>(
     () => [
       textColumn("description", t("common.description")),
       textColumn("type", t("common.type")),

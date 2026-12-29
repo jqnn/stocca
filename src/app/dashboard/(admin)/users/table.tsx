@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { type ColumnDef } from "@tanstack/react-table";
 import {
   IconEdit,
   IconKey,
@@ -16,6 +15,7 @@ import CreateUserDialog from "~/app/dashboard/(admin)/users/(dialogs)/create-use
 import EditUserEmailDialog from "~/app/dashboard/(admin)/users/(dialogs)/edit-user-email";
 import ResetPasswordDialog from "~/app/dashboard/(admin)/users/(dialogs)/reset-password";
 import { ConfirmDeleteDialog } from "~/components/dialogs/delete-dialog";
+import type { TableColumn } from "~/components/table/columns";
 import { textColumn, dataColumn } from "~/components/table/table";
 import { Button } from "~/components/ui/button";
 import { showInventoryError } from "~/components/inventory/errors";
@@ -117,7 +117,7 @@ export default function UsersTable({
     [t, setActive, markActive],
   );
 
-  const columns = React.useMemo<ColumnDef<UserRow>[]>(
+  const columns = React.useMemo<TableColumn<UserRow>[]>(
     () => [
       textColumn("userName", t("user.userName")),
       textColumn("displayName", t("user.displayName")),
@@ -188,7 +188,7 @@ export default function UsersTable({
         </span>
       )),
       {
-        accessorKey: "actions",
+        id: "actions",
         header: () => (
           <span className="sr-only">{t("common.table.actions")}</span>
         ),
