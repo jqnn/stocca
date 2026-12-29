@@ -1,7 +1,7 @@
-import type { Row } from "@tanstack/react-table";
 import { IconEdit, IconTrash } from "@tabler/icons-react";
 import * as React from "react";
 import { useTranslations } from "next-intl";
+import type { TableCellContext, TableColumn } from "~/components/table/columns";
 import { Button } from "~/components/ui/button";
 
 interface RowData {
@@ -90,11 +90,11 @@ export default function TableActions<TData extends RowData>(
   onDeleteClick?: ((value: number) => void) | null,
   disabled?: ((value: TData) => boolean) | null,
   { canEdit, editDisabled, extra, ...labels }: TableActionOptions<TData> = {},
-) {
+): TableColumn<TData> {
   return {
-    accessorKey: "actions",
+    id: "actions",
     header: () => <span className="sr-only">{title}</span>,
-    cell: ({ row }: { row: Row<TData> }) => {
+    cell: ({ row }: TableCellContext<TData>) => {
       const value = row.original;
       if (value === undefined || value === null) {
         return null;

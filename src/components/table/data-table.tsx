@@ -2,14 +2,10 @@
 
 import type { ReactNode } from "react";
 import * as React from "react";
-import {
-  type ColumnDef,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { FlexRender, useTable } from "@tanstack/react-table";
 import { IconPlus } from "@tabler/icons-react";
 
+import { TABLE_FEATURES, type TableColumn } from "~/components/table/columns";
 import {
   Table,
   TableBody,
@@ -32,13 +28,13 @@ import { useTranslations } from "next-intl";
 /** One stable reference, or the table would rebuild on every render. */
 const NO_ROWS: unknown[] = [];
 
-interface DataTableProps<TData> {
+interface DataTableProps<TData extends object> {
   /** Loads the rows; its loading and error state replace only the table. */
   query: QueryLike<TData[]>;
   errorTitle: string;
   /** One entry per column, shown while the rows load. */
   skeleton: readonly SkeletonCell[];
-  columns: ColumnDef<TData>[];
+  columns: TableColumn<TData>[];
   onButtonClick?: () => void | null;
   buttonText?: string | null;
   /** Renders a page header with this title; the add button sits next to it. */
@@ -50,7 +46,7 @@ interface DataTableProps<TData> {
   className?: string | undefined;
 }
 
-export function DataTable<TData>({
+export function DataTable<TData extends object>({
   query,
   errorTitle,
   skeleton,
@@ -64,19 +60,17 @@ export function DataTable<TData>({
   className,
 }: DataTableProps<TData>) {
   const t = useTranslations();
-  const table = useReactTable({
+  const table = useTable({
+    features: TABLE_FEATURES,
     data: query.data ?? (NO_ROWS as TData[]),
     columns,
-    getCoreRowModel: getCoreRowModel(),
   });
 
   const head = table.getHeaderGroups().map((headerGroup) => (
     <TableRow key={headerGroup.id} className="hover:bg-transparent">
       {headerGroup.headers.map((header) => (
         <TableHead key={header.id}>
-          {header.isPlaceholder
-            ? null
-            : flexRender(header.column.columnDef.header, header.getContext())}
+          {header.isPlaceholder ? null : <FlexRender header={header} />}
         </TableHead>
       ))}
     </TableRow>
@@ -115,12 +109,9 @@ export function DataTable<TData>({
               <TableBody>
                 {table.getRowModel().rows.map((row) => (
                   <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
+                    {row.getAllCells().map((cell) => (
                       <TableCell key={cell.id}>
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext(),
-                        )}
+                        <FlexRender cell={cell} />
                       </TableCell>
                     ))}
                   </TableRow>
